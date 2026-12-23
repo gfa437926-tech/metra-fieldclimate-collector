@@ -19,4 +19,4 @@ $env:ConnectionStrings__FieldClimate = $config.connectionString
 $env:FIELDCLIMATE_POSTGRES = $config.postgresDsn
 $exe = Join-Path $installRoot "api\FieldClimate.Api.exe"
 if (-not (Test-Path $exe)) { throw "FieldClimate API executable was not found." }
-Start-Process -FilePath $exe -Wait -NoNewWindow -RedirectStandardOutput (Join-Path $logRoot "api.stdout.log") -RedirectStandardError (Join-Path $logRoot "api.stderr.log")
+Start-Process -FilePath $exe -WorkingDirectory (Join-Path $installRoot "api") -Wait -NoNewWindow -RedirectStandardOutput (Join-Path $logRoot "api.stdout.log") -RedirectStandardError (Join-Path $logRoot "api.stderr.log")
