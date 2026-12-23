@@ -82,6 +82,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Download Android APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: fieldclimate-android-apk
+          path: payload/android
+
+      - name: Download and verify Google Android Platform Tools
+        shell: pwsh
+        run: |
+          $url = "https://dl.google.com/android/repository/platform-tools_r37.0.1-win.zip"
+          $expectedHash = "45F4D63113E895EBDE0C90F194099A4676B6AC653BD28D54314A9E022BBC1A99"
+          $archive = Join-Path $env:RUNNER_TEMP "platform-tools_r37.0.1-win.zip"
+          $extractRoot = Join-Path $env:RUNNER_TEMP "fieldclimate-platform-tools"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actualHash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToUpperInvariant()
+          if ($actualHash -ne $expectedHash) { throw "Google Platform Tools SHA-256 verification failed." }
+          Expand-Archive -Path $archive -DestinationPath $extractRoot -Force
+          if (-not (Test-Path (Join-Path $extractRoot "platform-tools/adb.exe"))) {
+            throw "The downloaded Android Platform Tools archive does not contain adb.exe."
+          }
+          New-Item -ItemType Directory -Force -Path payload/tools | Out-Null
+          Copy-Item (Join-Path $extractRoot "platform-tools") (Join-Path $PWD "payload/tools/platform-tools") -Recurse -Force
+          if (-not (Test-Path "payload/tools/platform-tools/NOTICE.txt")) {
+            throw "Android Platform Tools NOTICE.txt is missing."
+          }
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.47.9
@@ -134,10 +160,13 @@ jobs:
       - name: Assemble installer payload
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path payload/desktop, payload/api/wwwroot, payload/worker, payload/database/postgresql, payload/installer | Out-Null
+          New-Item -ItemType Directory -Force -Path payload/android, payload/desktop, payload/api/wwwroot, payload/worker, payload/database/postgresql, payload/installer | Out-Null
           Copy-Item client/build/windows/x64/runner/Release/* payload/desktop -Recurse -Force
           Copy-Item client/build/web/* payload/api/wwwroot/ -Recurse -Force
           if (-not (Test-Path payload/api/wwwroot/index.html)) { throw "Flutter web index.html is missing." }
+          if (-not (Test-Path payload/android/app-release.apk)) { throw "Android APK artifact is missing." }
+          Copy-Item payload/android/app-release.apk payload/android/fieldclimate.apk -Force
+          if ((Get-Item payload/android/fieldclimate.apk).Length -le 0) { throw "Android APK is empty." }
           Copy-Item dist/fieldclimate-sync-worker.exe payload/worker/ -Force
           Copy-Item database/postgresql/*.sql payload/database/postgresql/ -Force
           Copy-Item installer/windows/*.ps1 payload/installer/ -Force
