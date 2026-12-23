@@ -1,0 +1,213 @@
+param(
+    [string]$PostgresHost = "127.0.0.1",
+    [int]$PostgresPort = 5432,
+    [string]$PostgresAdmin = "postgres"
+)
+
+$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+function Read-SecretDialog([string]$title, [string]$label, [bool]$masked = $true) {
+    $form = New-Object System.Windows.Forms.Form
+    $form.Text = $title
+    $form.Size = New-Object System.Drawing.Size(470, 180)
+    $form.StartPosition = "CenterScreen"
+    $form.FormBorderStyle = "FixedDialog"
+    $form.MaximizeBox = $false
+    $form.MinimizeBox = $false
+
+    $caption = New-Object System.Windows.Forms.Label
+    $caption.Text = $label
+    $caption.AutoSize = $true
+    $caption.Location = New-Object System.Drawing.Point(18, 18)
+    $form.Controls.Add($caption)
+
+    $input = New-Object System.Windows.Forms.TextBox
+    $input.Location = New-Object System.Drawing.Point(18, 48)
+    $input.Size = New-Object System.Drawing.Size(415, 25)
+    $input.UseSystemPasswordChar = $masked
+    $form.Controls.Add($input)
+
+    $ok = New-Object System.Windows.Forms.Button
+    $ok.Text = "متابعة"
+    $ok.Location = New-Object System.Drawing.Point(270, 92)
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $form.Controls.Add($ok)
+
+    $cancel = New-Object System.Windows.Forms.Button
+    $cancel.Text = "إلغاء"
+    $cancel.Location = New-Object System.Drawing.Point(355, 92)
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $form.Controls.Add($cancel)
+    $form.AcceptButton = $ok
+    $form.CancelButton = $cancel
+
+    $result = $form.ShowDialog()
+    $value = if ($result -eq [System.Windows.Forms.DialogResult]::OK) { $input.Text } else { $null }
+    $input.Clear()
+    $form.Dispose()
+    return $value
+}
+
+function Invoke-Psql([string]$Executable, [string]$Database, [string]$User, [string]$Password, [string[]]$Arguments) {
+    $previous = $env:PGPASSWORD
+    try {
+        $env:PGPASSWORD = $Password
+        $output = & $Executable -h $PostgresHost -p $PostgresPort -U $User -d $Database @Arguments 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw "PostgreSQL command failed: $($output -join [Environment]::NewLine)"
+        }
+        return $output
+    } finally {
+        $env:PGPASSWORD = $previous
+    }
+}
+
+try {
+    $service = Get-Service | Where-Object {
+        $_.Name -like "postgresql*" -and $_.Status -eq "Running"
+    } | Select-Object -First 1
+
+    if (-not $service) {
+        $candidate = Get-Service | Where-Object { $_.Name -like "postgresql*" } | Select-Object -First 1
+        if ($candidate) {
+            Start-Service -Name $candidate.Name
+            $candidate.WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
+            $service = Get-Service -Name $candidate.Name
+        }
+    }
+
+    if (-not $service) {
+        throw "لم يتم العثور على خدمة PostgreSQL مثبتة. يلزم تثبيت PostgreSQL أولاً؛ لم يتم إجراء أي تغيير على النظام."
+    }
+
+    $psql = Get-Command psql.exe -ErrorAction SilentlyContinue
+    if ($psql) {
+        $psqlPath = $psql.Source
+    } else {
+        $psqlPath = Get-ChildItem "C:\Program Files\PostgreSQL" -Filter "psql.exe" -Recurse -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
+    }
+    if (-not $psqlPath) {
+        throw "لم يتم العثور على psql.exe ضمن تثبيت PostgreSQL."
+    }
+
+    $adminPassword = Read-SecretDialog "إعداد قاعدة FieldClimate" "أدخل كلمة مرور مستخدم PostgreSQL الإداري (postgres):"
+    if ($null -eq $adminPassword) { exit 2 }
+
+    Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "select 1") | Out-Null
+
+    $random = New-Object byte[] 36
+    [Security.Cryptography.RandomNumberGenerator]::Fill($random)
+    $appPassword = [Convert]::ToBase64String($random).TrimEnd("=").Replace("+", "-").Replace("/", "_")
+
+    $roleSql = @"
+DO $role$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fieldclimate_app') THEN
+        EXECUTE format('ALTER ROLE fieldclimate_app WITH LOGIN PASSWORD %L', '$appPassword');
+    ELSE
+        EXECUTE format('CREATE ROLE fieldclimate_app LOGIN PASSWORD %L', '$appPassword');
+    END IF;
+END
+$role$;
+"@
+    $roleFile = Join-Path $env:TEMP ("fieldclimate-role-" + [Guid]::NewGuid().ToString("N") + ".sql")
+    Set-Content -Path $roleFile -Value $roleSql -Encoding UTF8
+    try {
+        Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-f", $roleFile) | Out-Null
+    } finally {
+        Remove-Item $roleFile -Force -ErrorAction SilentlyContinue
+    }
+
+    $databaseExists = Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-t", "-A", "-c", "select 1 from pg_database where datname='fieldclimate_local'")
+    if (($databaseExists -join "").Trim() -ne "1") {
+        Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "CREATE DATABASE fieldclimate_local OWNER fieldclimate_app ENCODING 'UTF8' TEMPLATE template0") | Out-Null
+    } else {
+        Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "ALTER DATABASE fieldclimate_local OWNER TO fieldclimate_app") | Out-Null
+    }
+
+    $clientId = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client ID:" $false
+    if ([string]::IsNullOrWhiteSpace($clientId)) { throw "OAuth Client ID مطلوب." }
+    $clientSecret = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client Secret:"
+    if ([string]::IsNullOrWhiteSpace($clientSecret)) { throw "OAuth Client Secret مطلوب." }
+
+    $installRoot = Split-Path $PSScriptRoot -Parent
+    $migration = Join-Path $installRoot "database\postgresql\001_initial_schema.sql"
+    if (-not (Test-Path $migration)) { throw "ملف مخطط PostgreSQL غير موجود." }
+
+    $previous = $env:PGPASSWORD
+    try {
+        $env:PGPASSWORD = $appPassword
+        $migrationOutput = & $psqlPath -h $PostgresHost -p $PostgresPort -U "fieldclimate_app" -d "fieldclimate_local" -v "ON_ERROR_STOP=1" -f $migration 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw "تعذر تطبيق مخطط PostgreSQL: $($migrationOutput -join [Environment]::NewLine)"
+        }
+    } finally {
+        $env:PGPASSWORD = $previous
+    }
+
+    $dsn = "postgresql://fieldclimate_app:" + $appPassword + "@" + $PostgresHost + ":" + $PostgresPort + "/fieldclimate_local"
+    $connectionString = "Host=$PostgresHost;Port=$PostgresPort;Database=fieldclimate_local;Username=fieldclimate_app;Password=$appPassword;Pooling=true"
+    $configuration = @{
+        postgresDsn = $dsn
+        connectionString = $connectionString
+        clientId = $clientId
+        clientSecret = $clientSecret
+        tokenUrl = "https://oauth.fieldclimate.com/token"
+        apiBase = "https://api.fieldclimate.com/v2"
+    } | ConvertTo-Json -Compress
+
+    $secureConfiguration = ConvertTo-SecureString $configuration -AsPlainText -Force
+    $encryptedConfiguration = ConvertFrom-SecureString $secureConfiguration
+    $dataRoot = Join-Path $env:ProgramData "FieldClimate"
+    New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $acl = New-Object Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($identity, "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule("SYSTEM", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
+    Set-Acl -Path $dataRoot -AclObject $acl
+    Set-Content -Path (Join-Path $dataRoot "config.dpapi") -Value $encryptedConfiguration -Encoding ASCII
+
+    $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+    $apiLauncher = Join-Path $PSScriptRoot "Start-FieldClimate-Api.ps1"
+    $workerLauncher = Join-Path $PSScriptRoot "Start-FieldClimate-Worker.ps1"
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $identity
+    $principal = New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
+
+    $apiAction = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $apiLauncher + '"')
+    $workerAction = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $workerLauncher + '"')
+    Register-ScheduledTask -TaskName "FieldClimate Local API" -Action $apiAction -Trigger $trigger -Principal $principal -Force | Out-Null
+    Register-ScheduledTask -TaskName "FieldClimate Sync Worker" -Action $workerAction -Trigger $trigger -Principal $principal -Force | Out-Null
+    Start-ScheduledTask -TaskName "FieldClimate Local API"
+    Start-ScheduledTask -TaskName "FieldClimate Sync Worker"
+
+    $adb = Get-Command adb.exe -ErrorAction SilentlyContinue
+    if (-not $adb) {
+        $sdkAdb = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"
+        if (Test-Path $sdkAdb) { $adb = @{ Source = $sdkAdb } }
+    }
+    if ($adb) {
+        $deviceLines = & $adb.Source devices
+        if (($deviceLines | Where-Object { $_ -match "\sdevice$" }).Count -gt 0) {
+            & $adb.Source reverse tcp:5187 tcp:5187 | Out-Null
+        }
+    }
+
+    [System.Windows.Forms.MessageBox]::Show(
+        "تم إنشاء قاعدة FieldClimate المحلية وحفظ بيانات الاتصال بصورة مشفرة. سيبدأ خادما التطبيق والمزامنة عند تسجيل الدخول.",
+        "FieldClimate",
+        [System.Windows.Forms.MessageBoxButtons]::OK,
+        [System.Windows.Forms.MessageBoxIcon]::Information
+    ) | Out-Null
+} catch {
+    [System.Windows.Forms.MessageBox]::Show(
+        $_.Exception.Message,
+        "تعذر إكمال إعداد FieldClimate",
+        [System.Windows.Forms.MessageBoxButtons]::OK,
+        [System.Windows.Forms.MessageBoxIcon]::Error
+    ) | Out-Null
+    exit 1
+}
