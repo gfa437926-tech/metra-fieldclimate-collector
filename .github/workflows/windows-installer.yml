@@ -47,22 +47,45 @@ jobs:
           gradle.write_text(source)
           if "minSdk = 21" not in gradle.read_text():
               raise SystemExit("Android minSdk 21 could not be applied.")
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          
           manifest = Path("android/app/src/main/AndroidManifest.xml")
-          manifest_source = manifest.read_text()
-          if "android.permission.INTERNET" not in manifest_source:
-              manifest_source = manifest_source.replace(
-                  "<application",
-                  '<uses-permission android:name="android.permission.INTERNET" />\n    <application',
-                  1,
-              )
-          manifest_source = manifest_source.replace(
-              "<application",
-              '<application android:networkSecurityConfig="@xml/network_security_config" android:label="FieldClimate"',
-              1,
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          android_ns = "{http://schemas.android.com/apk/res/android}"
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          application = root.find("application")
+          if application is None:
+              raise SystemExit("Android manifest has no application element.")
+          
+          internet_name = android_ns + "name"
+          has_internet = any(
+              permission.attrib.get(internet_name) == "android.permission.INTERNET"
+              for permission in root.findall("uses-permission")
           )
-          manifest.write_text(manifest_source)
-          if "android.permission.INTERNET" not in manifest.read_text():
+          if not has_internet:
+              root.insert(0, ET.Element(
+                  "uses-permission",
+                  {internet_name: "android.permission.INTERNET"},
+              ))
+          
+          application.set(android_ns + "networkSecurityConfig", "@xml/network_security_config")
+          application.set(android_ns + "label", "FieldClimate")
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          
+          verified = ET.parse(manifest).getroot()
+          verified_app = verified.find("application")
+          if not any(
+              permission.attrib.get(internet_name) == "android.permission.INTERNET"
+              for permission in verified.findall("uses-permission")
+          ):
               raise SystemExit("Android INTERNET permission is missing.")
+          if verified_app is None or verified_app.attrib.get(android_ns + "networkSecurityConfig") != "@xml/network_security_config":
+              raise SystemExit("Android localhost network security configuration is missing.")
+          if verified_app.attrib.get(android_ns + "label") != "FieldClimate":
+              raise SystemExit("Android application label was not configured.")
+          
           xml_dir = Path("android/app/src/main/res/xml")
           xml_dir.mkdir(parents=True, exist_ok=True)
           xml_dir.joinpath("network_security_config.xml").write_text(
