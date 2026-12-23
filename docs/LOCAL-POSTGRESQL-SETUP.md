@@ -15,7 +15,7 @@ No Supabase, SQLite, Docker, or Render dependency is part of the target deployme
 
 ## Installer requirements
 
-1. Detect a supported PostgreSQL service and verify it is reachable; only install a new instance if none exists and there are no signs of an unregistered instance.
+1. Detect a PostgreSQL service and verify it is reachable. The supported minimum is PostgreSQL 15; PostgreSQL 14 and older are rejected because they are out of upstream support as of December 2026. The installer never upgrades an existing server automatically. It only installs a new instance if no service/process or conflicting paths are detected.
 2. If no PostgreSQL service exists, the installer downloads a pinned EDB PostgreSQL 18.7-4 x64 package, verifies SHA-256 and Authenticode publisher signature, and installs it into dedicated FieldClimate paths. If an existing service is found, it is reused without upgrade or replacement. If an unregistered PostgreSQL process or conflicting data/install paths are detected, setup stops for manual review.
 3. Create a dedicated database login used only by this application and the `fieldclimate_local` database. Generate strong credentials and store application/admin connection settings using Windows DPAPI.
 4. Apply versioned migrations only to `fieldclimate_local`.
