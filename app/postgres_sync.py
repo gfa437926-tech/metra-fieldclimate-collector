@@ -323,19 +323,69 @@ def latest_readings_by_group(station_id: str) -> dict[str, datetime]:
             return {group: timestamp for group, timestamp in cursor.fetchall() if timestamp is not None}
 
 
+def load_sync_cursors() -> dict[str, datetime]:
+    with psycopg.connect(config.POSTGRES_DSN) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT state_key, state_value FROM fieldclimate.sync_state WHERE state_key LIKE 'cursor:%'"
+            )
+            states = cursor.fetchall()
+
+    cursors = {}
+    for key, value in states:
+        if not isinstance(value, dict):
+            continue
+        stamp = value.get("last_requested_end_utc")
+        if not stamp:
+            continue
+        try:
+            parsed = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            cursors[key] = parsed.astimezone(timezone.utc)
+        except ValueError:
+            log.warning("Ignoring invalid synchronization cursor for %s", key)
+    return cursors
+
+
+def save_sync_cursor(station_id: str, group: str, end_utc: datetime, timezone_offset_minutes: int) -> None:
+    key = f"cursor:{station_id}:{group}"
+    value = Jsonb({
+        "last_requested_end_utc": end_utc.isoformat(),
+        "timezone_offset_minutes": timezone_offset_minutes,
+    })
+    with psycopg.connect(config.POSTGRES_DSN) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO fieldclimate.sync_state(state_key, state_value, updated_at)
+                VALUES (%s, %s, now())
+                ON CONFLICT (state_key) DO UPDATE
+                SET state_value = EXCLUDED.state_value, updated_at = now()
+                """,
+                (key, value),
+            )
+
+
 def sync_window(
     group: str,
     last_recorded_at: datetime | None,
+    last_requested_end_utc: datetime | None,
     now_utc: datetime,
     timezone_offset_minutes: int,
 ) -> tuple[int, int]:
     overlap = timedelta(hours=3) if group == "hourly" else timedelta(hours=48)
-    if last_recorded_at is None:
-        start_utc = now_utc - timedelta(days=config.LOOKBACK_DAYS)
+    references = []
+    for timestamp in (last_recorded_at, last_requested_end_utc):
+        if timestamp is not None:
+            if timestamp.tzinfo is None:
+                timestamp = timestamp.replace(tzinfo=timezone.utc)
+            references.append(timestamp.astimezone(timezone.utc))
+
+    if references:
+        start_utc = max(references) - overlap
     else:
-        if last_recorded_at.tzinfo is None:
-            last_recorded_at = last_recorded_at.replace(tzinfo=timezone.utc)
-        start_utc = last_recorded_at.astimezone(timezone.utc) - overlap
+        start_utc = now_utc - timedelta(days=config.LOOKBACK_DAYS)
 
     offset = timedelta(minutes=timezone_offset_minutes)
     start = int((start_utc + offset).timestamp())
@@ -384,6 +434,7 @@ async def sync_once():
             station["timezone_offset_minutes"] = offset
 
         station_count = len(stations)
+        sync_cursors = load_sync_cursors()
         for station in stations:
             offset = station.get("timezone_offset_minutes")
             if offset is None:
@@ -391,7 +442,14 @@ async def sync_once():
             previous = latest_readings_by_group(station["station_id"])
             for group in config.GROUPS:
                 try:
-                    start, end = sync_window(group, previous.get(group), now_utc, offset)
+                    cursor_key = f"cursor:{station['station_id']}:{group}"
+                    start, end = sync_window(
+                        group,
+                        previous.get(group),
+                        sync_cursors.get(cursor_key),
+                        now_utc,
+                        offset,
+                    )
                     payload = await api.get(
                         f"/data/{quote(station['station_id'], safe='')}/{group}/from/{start}/to/{end}"
                     )
@@ -417,6 +475,8 @@ async def sync_once():
                         with psycopg.connect(config.POSTGRES_DSN) as connection:
                             with connection.cursor() as cursor:
                                 cursor.executemany(UPSERT_READING, rows)
+                    save_sync_cursor(station["station_id"], group, now_utc, offset)
+                    sync_cursors[cursor_key] = now_utc
                     reading_count += len(rows)
                     log.info(
                         "%s %s: %d records upserted; station UTC offset=%+d minutes",
