@@ -126,8 +126,8 @@ jobs:
           test "$worker_schema_create" = "f"
           worker_db_create=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_database_privilege('fieldclimate_worker','fieldclimate_local','CREATE')")
           test "$worker_db_create" = "f"
-          api_sequence=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_sequence_privilege('fieldclimate_api','fieldclimate.sync_runs_id_seq','USAGE')")
-          test "$api_sequence" = "f"
+          default_grants=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select count(*) from pg_default_acl where defaclrole='fieldclimate_app'::regrole and defaclnamespace='fieldclimate'::regnamespace and defaclacl::text ~ '(fieldclimate_api|fieldclimate_worker)'")
+          test "$default_grants" = "0"
           api_raw_readings=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.readings','raw_data','SELECT')")
           test "$api_raw_readings" = "f"
           echo "Schema, uniqueness, migrations and runtime role checks passed."
