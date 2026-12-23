@@ -32,8 +32,10 @@ The installer requires internet access only when no existing PostgreSQL service 
 
 - The .NET API and synchronization worker are registered as per-user Windows logon tasks, with restart behavior and structured logs.
 - The API remains bound to loopback by default.
-- If ADB is already installed and an Android device is connected by USB during setup, the installer attempts `adb reverse tcp:5187 tcp:5187`.
-- The Android client uses `http://localhost:5187` for USB reverse forwarding.
+- The installer bundles the Android APK built with minimum SDK API 21 and Google's Android Platform-Tools 37.0.1 (SHA-256 checked during CI).
+- During setup, if one Android device is authorized over USB, the APK is installed or updated and `adb reverse tcp:5187 tcp:5187` is configured. If multiple devices are present, a device-selection dialog appears. Unauthorized/offline devices are not selected automatically.
+- A Start Menu shortcut allows APK installation/update later. The phone must be unlocked with USB debugging enabled and the computer authorized on the device.
+- The Android client uses `http://localhost:5187` for USB reverse forwarding. ADB Platform-Tools are bundled from Google's official download URL and verified against a pinned SHA-256 before packaging.
 
 ## Backup and restore\n\n- The Start Menu includes a PostgreSQL custom-format backup shortcut. It uses the schema-owner login and prompts for an output file.\n- The restore shortcut validates a selected backup, creates a new uniquely named verification database, restores into it, applies the runtime grants, and tests a read through the API role. It never drops or overwrites the live `fieldclimate_local` database.\n- A partially restored verification database is intentionally left in place for inspection rather than being automatically deleted.\n\n## Uninstall behavior
 
