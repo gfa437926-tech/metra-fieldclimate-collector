@@ -57,6 +57,29 @@ function New-RandomDatabasePassword {
     return [Convert]::ToBase64String($bytes).TrimEnd("=").Replace("+", "-").Replace("/", "_")
 }
 
+function Protect-DpapiText([string]$Path, [string]$PlainText) {
+    $secure = ConvertTo-SecureString $PlainText -AsPlainText -Force
+    try {
+        $encrypted = ConvertFrom-SecureString $secure
+        Set-Content -Path $Path -Value $encrypted -Encoding ASCII
+    } finally {
+        $secure.Dispose()
+    }
+}
+
+function Unprotect-DpapiText([string]$Path) {
+    if (-not (Test-Path $Path)) { return $null }
+    $encrypted = (Get-Content -Raw -Path $Path).Trim()
+    $secure = ConvertTo-SecureString $encrypted
+    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try {
+        return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+        $secure.Dispose()
+    }
+}
+
 function Invoke-Psql([string]$Executable, [string]$Database, [string]$User, [string]$Password, [string[]]$Arguments) {
     $previous = $env:PGPASSWORD
     try {
@@ -72,6 +95,20 @@ function Invoke-Psql([string]$Executable, [string]$Database, [string]$User, [str
 }
 
 try {
+    Set-Acl -Path $dataRoot -AclObject $acl
+
+    $bootstrapSecretPath = Join-Path $dataRoot "postgres-admin.bootstrap.dpapi"
+    $configPath = Join-Path $dataRoot "config.dpapi"
+    $existingConfig = $null
+    if (Test-Path $configPath) {
+        try {
+            $existingJson = Unprotect-DpapiText $configPath
+            if ($existingJson) { $existingConfig = $existingJson | ConvertFrom-Json }
+        } catch {
+            $existingConfig = $null
+        }
+    }
+
     $postgresBootstrap = & (Join-Path $PSScriptRoot "Ensure-PostgreSQL.ps1") -PostgresHost $PostgresHost -PreferredPort $PostgresPort
     if (-not $postgresBootstrap -or -not $postgresBootstrap.PsqlPath) {
         throw "تعذر تجهيز PostgreSQL المحلي."
@@ -81,6 +118,11 @@ try {
 
     if ($postgresBootstrap.Installed) {
         $adminPassword = $postgresBootstrap.AdminPassword
+        Protect-DpapiText $bootstrapSecretPath $adminPassword
+    } elseif ($existingConfig -and $existingConfig.postgresAdminPassword) {
+        $adminPassword = $existingConfig.postgresAdminPassword
+    } elseif (Test-Path $bootstrapSecretPath) {
+        $adminPassword = Unprotect-DpapiText $bootstrapSecretPath
     } else {
         $adminPassword = Read-SecretDialog "إعداد قاعدة FieldClimate" "أدخل كلمة مرور مستخدم PostgreSQL الإداري (postgres):"
         if ([string]::IsNullOrWhiteSpace($adminPassword)) { exit 2 }
@@ -88,10 +130,15 @@ try {
 
     Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "select 1") | Out-Null
 
-    $clientId = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client ID:" $false
-    if ([string]::IsNullOrWhiteSpace($clientId)) { throw "OAuth Client ID مطلوب." }
-    $clientSecret = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client Secret:"
-    if ([string]::IsNullOrWhiteSpace($clientSecret)) { throw "OAuth Client Secret مطلوب." }
+    if ($existingConfig -and $existingConfig.clientId -and $existingConfig.clientSecret) {
+        $clientId = $existingConfig.clientId
+        $clientSecret = $existingConfig.clientSecret
+    } else {
+        $clientId = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client ID:" $false
+        if ([string]::IsNullOrWhiteSpace($clientId)) { throw "OAuth Client ID مطلوب." }
+        $clientSecret = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client Secret:"
+        if ([string]::IsNullOrWhiteSpace($clientSecret)) { throw "OAuth Client Secret مطلوب." }
+    }
 
     $appPassword = New-RandomDatabasePassword
     $apiPassword = New-RandomDatabasePassword
@@ -184,6 +231,7 @@ $roles$;
     $encryptedConfiguration = ConvertFrom-SecureString $secureConfiguration
     Set-Acl -Path $dataRoot -AclObject $acl
     Set-Content -Path (Join-Path $dataRoot "config.dpapi") -Value $encryptedConfiguration -Encoding ASCII
+    Remove-Item $bootstrapSecretPath -Force -ErrorAction SilentlyContinue
     $adminPassword = $null
     $appPassword = $null
     $apiPassword = $null
