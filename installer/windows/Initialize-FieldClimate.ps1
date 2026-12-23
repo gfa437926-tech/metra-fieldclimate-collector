@@ -149,7 +149,13 @@ try {
         if ([string]::IsNullOrWhiteSpace($adminPassword)) { exit 2 }
     }
 
-    Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "select 1") | Out-Null
+    try {
+        Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "select 1") | Out-Null
+    } catch {
+        $adminPassword = Read-SecretDialog "إعادة التحقق من PostgreSQL" "تعذر استخدام كلمة المرور المحفوظة. أدخل كلمة مرور مستخدم PostgreSQL الإداري الحالية:"
+        if ([string]::IsNullOrWhiteSpace($adminPassword)) { throw "لم يتم توفير كلمة مرور PostgreSQL الإدارية." }
+        Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "select 1") | Out-Null
+    }
 
     if ($existingWorkerConfig -and $existingWorkerConfig.clientId -and $existingWorkerConfig.clientSecret) {
         $clientId = $existingWorkerConfig.clientId
