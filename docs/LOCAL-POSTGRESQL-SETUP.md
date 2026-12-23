@@ -51,7 +51,7 @@ The initial schema is `database/postgresql/001_initial_schema.sql`. Apply it onl
 - Migration version is recorded and repeatable.
 - OAuth credentials are absent from client bundles and logs.
 - Station-local timestamps are normalized to UTC using the provider's station timezone offset; the offset and verification time are retained in private station metadata.
-- Repeated syncs use per-station/per-group request cursors with short overlap windows, rather than repeatedly downloading the entire initial lookback period. The default two-hour schedule makes 24 hourly/daily data requests per device per day before occasional station-timezone refreshes and retries.
+- Repeated syncs use per-station/per-group request cursors with 24-hour hourly and 48-hour daily overlap windows, rather than repeatedly downloading the entire initial lookback period. The default two-hour schedule makes 24 hourly/daily data requests per device per day before occasional station-timezone refreshes and retries.
 - A manual sync records its outcome in `fieldclimate.sync_runs`.
 - Repeated syncs do not duplicate readings.
 - The API returns station and reading data from PostgreSQL.
