@@ -147,7 +147,7 @@ class PostgresSyncParsingTests(unittest.TestCase):
         self.assertTrue(parser_should_hold_cursor([{"unexpected": "shape"}], []))
         self.assertFalse(parser_should_hold_cursor({"dates": [], "data": []}, []))
         self.assertFalse(parser_should_hold_cursor(None, []))
-        self.assertFalse(parser_should_hold_cursor({"dates": [1_700_000_000]}, [{"recorded_at": now if (now := datetime.now(timezone.utc)) else None}]))
+        self.assertFalse(parser_should_hold_cursor({"dates": [1_700_000_000]}, [{"recorded_at": datetime(2026, 12, 23, tzinfo=timezone.utc)}]))
 
     def test_extract_records_ignores_invalid_timestamps(self):
         self.assertEqual(extract_records([{"timestamp": "not-a-date"}]), [])
