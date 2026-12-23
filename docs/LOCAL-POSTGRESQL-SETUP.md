@@ -19,7 +19,7 @@ No Supabase, SQLite, Docker, or Render dependency is part of the target deployme
 2. If no PostgreSQL service exists, the installer downloads a pinned EDB PostgreSQL 18.7-4 x64 package, verifies SHA-256 and Authenticode publisher signature, and installs it into dedicated FieldClimate paths. If an existing service is found, it is reused without upgrade or replacement. If an unregistered PostgreSQL process or conflicting data/install paths are detected, setup stops for manual review.
 3. Create a dedicated database login used only by this application and the `fieldclimate_local` database. Generate strong credentials and store application/admin connection settings using Windows DPAPI.
 4. Apply versioned migrations only to `fieldclimate_local`.
-5. Register the .NET API and synchronization worker as per-user Windows logon tasks, with restart behavior and structured logs.
+5. Register the .NET API and synchronization worker as per-user Windows logon tasks, with restart behavior and structured logs. The current tasks run while the installing Windows user is signed in; they stop at logoff and restart at the next logon. Running as machine-wide Windows services is a separate future deployment task.
 6. Start the Flutter desktop app and verify the local API health endpoint.
 7. Provide a first-run screen for FieldClimate OAuth client credentials. Keep credentials server-side.
 8. Run initial station discovery and synchronization, then use a configurable two-hour default schedule with retry/backoff, per-station incremental cursors, and idempotent upserts. The default makes 24 hourly/daily data requests per device per day before retries, providing headroom under the basic published API quota; confirm the actual subscription tier before increasing the frequency.
