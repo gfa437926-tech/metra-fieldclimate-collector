@@ -380,15 +380,16 @@ $roles$;
         throw "بدأت API لكن لم يتم تقديم تطبيق الويب المحلي بصورة صحيحة. تحقق من ملفات wwwroot داخل حزمة التثبيت."
     }
 
-    $adb = Get-Command adb.exe -ErrorAction SilentlyContinue
-    if (-not $adb) {
-        $sdkAdb = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"
-        if (Test-Path $sdkAdb) { $adb = @{ Source = $sdkAdb } }
-    }
-    if ($adb) {
-        $deviceLines = & $adb.Source devices
-        if (($deviceLines | Where-Object { $_ -match "\sdevice$" }).Count -gt 0) {
-            & $adb.Source reverse tcp:5187 tcp:5187 | Out-Null
+    $androidInstaller = Join-Path $PSScriptRoot "Install-FieldClimate-Android.ps1"
+    if (Test-Path $androidInstaller) {
+        & $powershell -NoProfile -ExecutionPolicy Bypass -File $androidInstaller -QuietIfNoDevice
+        if ($LASTEXITCODE -ne 0) {
+            [System.Windows.Forms.MessageBox]::Show(
+                "اكتمل إعداد قاعدة البيانات وخادم Windows، لكن لم يكتمل تثبيت APK على الهاتف. يمكنك إعادة المحاولة من اختصار تثبيت Android في قائمة ابدأ.",
+                "FieldClimate - تثبيت Android",
+                [System.Windows.Forms.MessageBoxButtons]::OK,
+                [System.Windows.Forms.MessageBoxIcon]::Warning
+            ) | Out-Null
         }
     }
 
