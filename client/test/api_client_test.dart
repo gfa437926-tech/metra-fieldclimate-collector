@@ -29,7 +29,7 @@ void main() {
     final client = MockClient((request) async => http.Response('server error', 500));
     final api = FieldClimateApi('http://127.0.0.1:5187', client: client);
 
-    expect(api.requestSync(), throwsA(isA<FieldClimateApiException>()));
+    await expectLater(api.requestSync(), throwsA(isA<FieldClimateApiException>()));
     api.close();
   });
 }
