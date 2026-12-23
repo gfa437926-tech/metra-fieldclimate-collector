@@ -107,14 +107,19 @@ try {
 
     $bootstrapSecretPath = Join-Path $dataRoot "postgres-admin.bootstrap.dpapi"
     $installerCredentialsPath = Join-Path $dataRoot "installer-credentials.dpapi"
+    $pendingInstallerCredentialsPath = Join-Path $dataRoot "installer-credentials.pending.dpapi"
     $apiConfigPath = Join-Path $dataRoot "api-config.dpapi"
     $workerConfigPath = Join-Path $dataRoot "worker-config.dpapi"
 
     $existingInstallerCredentials = $null
-    if (Test-Path $installerCredentialsPath) {
+    foreach ($credentialsPath in @($installerCredentialsPath, $pendingInstallerCredentialsPath)) {
+        if (-not (Test-Path $credentialsPath)) { continue }
         try {
-            $stored = Unprotect-DpapiText $installerCredentialsPath
-            if ($stored) { $existingInstallerCredentials = $stored | ConvertFrom-Json }
+            $stored = Unprotect-DpapiText $credentialsPath
+            if ($stored) {
+                $existingInstallerCredentials = $stored | ConvertFrom-Json
+                break
+            }
         } catch {
             $existingInstallerCredentials = $null
         }
@@ -206,6 +211,20 @@ try {
     $workerPassword = if ($existingInstallerCredentials -and $existingInstallerCredentials.workerPassword) {
         $existingInstallerCredentials.workerPassword
     } else { New-RandomDatabasePassword }
+
+    # Persist role credentials before changing PostgreSQL so a failed first install can resume safely.
+    $pendingInstallerCredentials = @{
+        postgresAdminPassword = $adminPassword
+        schemaOwnerPassword = $appPassword
+        apiPassword = $apiPassword
+        workerPassword = $workerPassword
+        postgresHost = $PostgresHost
+        postgresPort = $PostgresPort
+        psqlPath = $psqlPath
+        database = "fieldclimate_local"
+    } | ConvertTo-Json -Compress
+    Protect-DpapiText $pendingInstallerCredentialsPath $pendingInstallerCredentials
+    $pendingInstallerCredentials = $null
 
     $dataRoot = Join-Path $env:ProgramData "FieldClimate"
     New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
@@ -307,6 +326,7 @@ $roles$;
     Protect-DpapiText $apiConfigPath $apiConfiguration
     Protect-DpapiText $workerConfigPath $workerConfiguration
     Protect-DpapiText $installerCredentialsPath $installerCredentials
+    Remove-Item $pendingInstallerCredentialsPath -Force -ErrorAction SilentlyContinue
     Remove-Item $bootstrapSecretPath -Force -ErrorAction SilentlyContinue
     $adminPassword = $null
     $appPassword = $null
