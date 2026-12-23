@@ -9,6 +9,7 @@ Get-Process -Name "FieldClimate.Api", "fieldclimate-sync-worker" | Stop-Process 
 
 $dataRoot = Join-Path $env:ProgramData "FieldClimate"
 foreach ($fileName in @(
+    "config.dpapi",
     "api-config.dpapi",
     "worker-config.dpapi",
     "installer-credentials.dpapi",
