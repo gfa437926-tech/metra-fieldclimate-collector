@@ -50,6 +50,13 @@ function Read-SecretDialog([string]$title, [string]$label, [bool]$masked = $true
     return $value
 }
 
+function New-RandomDatabasePassword {
+    $bytes = New-Object byte[] 36
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return [Convert]::ToBase64String($bytes).TrimEnd("=").Replace("+", "-").Replace("/", "_")
+}
+
 function Invoke-Psql([string]$Executable, [string]$Database, [string]$User, [string]$Password, [string[]]$Arguments) {
     $previous = $env:PGPASSWORD
     try {
@@ -86,23 +93,36 @@ try {
     $clientSecret = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client Secret:"
     if ([string]::IsNullOrWhiteSpace($clientSecret)) { throw "OAuth Client Secret مطلوب." }
 
-    $random = New-Object byte[] 36
-    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-    try { $rng.GetBytes($random) } finally { $rng.Dispose() }
-    $appPassword = [Convert]::ToBase64String($random).TrimEnd("=").Replace("+", "-").Replace("/", "_")
+    $appPassword = New-RandomDatabasePassword
+    $apiPassword = New-RandomDatabasePassword
+    $workerPassword = New-RandomDatabasePassword
 
     $roleSql = @'
-DO $role$
+DO $roles$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fieldclimate_app') THEN
         EXECUTE format('ALTER ROLE fieldclimate_app WITH LOGIN PASSWORD %L', '__APP_PASSWORD__');
     ELSE
         EXECUTE format('CREATE ROLE fieldclimate_app LOGIN PASSWORD %L', '__APP_PASSWORD__');
     END IF;
+
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fieldclimate_api') THEN
+        EXECUTE format('ALTER ROLE fieldclimate_api WITH LOGIN PASSWORD %L', '__API_PASSWORD__');
+    ELSE
+        EXECUTE format('CREATE ROLE fieldclimate_api LOGIN PASSWORD %L', '__API_PASSWORD__');
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fieldclimate_worker') THEN
+        EXECUTE format('ALTER ROLE fieldclimate_worker WITH LOGIN PASSWORD %L', '__WORKER_PASSWORD__');
+    ELSE
+        EXECUTE format('CREATE ROLE fieldclimate_worker LOGIN PASSWORD %L', '__WORKER_PASSWORD__');
+    END IF;
 END
-$role$;
+$roles$;
 '@
     $roleSql = $roleSql.Replace("__APP_PASSWORD__", $appPassword)
+    $roleSql = $roleSql.Replace("__API_PASSWORD__", $apiPassword)
+    $roleSql = $roleSql.Replace("__WORKER_PASSWORD__", $workerPassword)
     $roleFile = Join-Path $env:TEMP ("fieldclimate-role-" + [Guid]::NewGuid().ToString("N") + ".sql")
     Set-Content -Path $roleFile -Value $roleSql -Encoding ASCII
     try {
@@ -133,12 +153,17 @@ $role$;
         $env:PGPASSWORD = $previous
     }
 
-    $dsn = "postgresql://fieldclimate_app:" + $appPassword + "@" + $PostgresHost + ":" + $PostgresPort + "/fieldclimate_local"
-    $connectionString = "Host=$PostgresHost;Port=$PostgresPort;Database=fieldclimate_local;Username=fieldclimate_app;Password=$appPassword;Pooling=true"
+    $permissionsScript = Join-Path $installRoot "database\postgresql\002_runtime_permissions.sql"
+    if (-not (Test-Path $permissionsScript)) { throw "ملف صلاحيات PostgreSQL غير موجود." }
+    Invoke-Psql $psqlPath "fieldclimate_local" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-f", $permissionsScript) | Out-Null
+
+    $workerDsn = "postgresql://fieldclimate_worker:" + $workerPassword + "@" + $PostgresHost + ":" + $PostgresPort + "/fieldclimate_local"
+    $apiConnectionString = "Host=$PostgresHost;Port=$PostgresPort;Database=fieldclimate_local;Username=fieldclimate_api;Password=$apiPassword;Pooling=true"
     $configuration = @{
-        postgresDsn = $dsn
-        connectionString = $connectionString
+        postgresDsn = $workerDsn
+        connectionString = $apiConnectionString
         postgresAdminPassword = $adminPassword
+        schemaOwnerPassword = $appPassword
         clientId = $clientId
         clientSecret = $clientSecret
         tokenUrl = "https://oauth.fieldclimate.com/token"
@@ -158,6 +183,10 @@ $role$;
     Set-Content -Path (Join-Path $dataRoot "config.dpapi") -Value $encryptedConfiguration -Encoding ASCII
     $adminPassword = $null
     $appPassword = $null
+    $apiPassword = $null
+    $workerPassword = $null
+    $workerDsn = $null
+    $apiConnectionString = $null
     $clientSecret = $null
     $configuration = $null
     $secureConfiguration = $null
