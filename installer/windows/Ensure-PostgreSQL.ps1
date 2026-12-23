@@ -214,7 +214,7 @@ try {
         "prefix=$installPrefix"
         "datadir=$dataDirectory"
         "disable-components=pgAdmin,stackbuilder"
-        "install_runtimes=1"
+        "install_runtimes=yes"
         "enable_acledit=1"
         "create_shortcuts=0"
     ) | Set-Content -Path $optionFile -Encoding ASCII
