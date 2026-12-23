@@ -37,6 +37,7 @@ Name: "{autoprograms}\FieldClimate"; Filename: "{app}\desktop\{#AppExeName}"; Wo
 Name: "{autodesktop}\FieldClimate"; Filename: "{app}\desktop\{#AppExeName}"; WorkingDir: "{app}\desktop"; Tasks: desktopicon
 Name: "{autoprograms}\FieldClimate\فتح نسخة الويب"; Filename: "{sys}\rundll32.exe"; Parameters: "url.dll,FileProtocolHandler http://127.0.0.1:5187/"
 Name: "{autoprograms}\FieldClimate\نسخ احتياطي"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\Backup-FieldClimate.ps1"""; WorkingDir: "{app}"
+Name: "{autoprograms}\FieldClimate\تثبيت على هاتف Android"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\Install-FieldClimate-Android.ps1"""; WorkingDir: "{app}"
 Name: "{autoprograms}\FieldClimate\استعادة نسخة تحقق"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\Restore-FieldClimate.ps1"""; WorkingDir: "{app}"
 
 [Run]
