@@ -98,7 +98,7 @@ class SyncQueueIntegrationTests(unittest.TestCase):
                 cursor.execute(
                     """
                     UPDATE fieldclimate.sync_requests
-                    SET started_at = now() - interval '5 minutes'
+                    SET lease_heartbeat_at = now() - interval '5 minutes'
                     WHERE id = %s
                     """,
                     (request_id,),
@@ -108,11 +108,12 @@ class SyncQueueIntegrationTests(unittest.TestCase):
         with psycopg.connect(self.worker_dsn) as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
-                    "SELECT started_at FROM fieldclimate.sync_requests WHERE id = %s",
+                    "SELECT started_at, lease_heartbeat_at FROM fieldclimate.sync_requests WHERE id = %s",
                     (request_id,),
                 )
-                renewed_at = cursor.fetchone()[0]
-                self.assertGreater(renewed_at, datetime.now(timezone.utc) - timedelta(minutes=1))
+                started_at, heartbeat_at = cursor.fetchone()
+                self.assertGreater(heartbeat_at, datetime.now(timezone.utc) - timedelta(minutes=1))
+                self.assertLess(heartbeat_at - started_at, timedelta(minutes=2))
 
         complete_sync_request(request_id, "succeeded")
         self.assertFalse(touch_sync_request(request_id))
@@ -126,6 +127,11 @@ class SyncQueueIntegrationTests(unittest.TestCase):
                 status, finished_at = cursor.fetchone()
                 self.assertEqual(status, "succeeded")
                 self.assertIsNotNone(finished_at)
+                cursor.execute(
+                    "SELECT lease_heartbeat_at FROM fieldclimate.sync_requests WHERE id = %s",
+                    (request_id,),
+                )
+                self.assertIsNone(cursor.fetchone()[0])
 
 
 if __name__ == "__main__":
