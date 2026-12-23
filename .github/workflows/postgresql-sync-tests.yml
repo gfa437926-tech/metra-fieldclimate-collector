@@ -67,7 +67,9 @@ jobs:
         env:
           PGPASSWORD: test-password
         run: |
-          count=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select count(*) from information_schema.tables where table_schema='fieldclimate' and table_name in ('stations','readings','sync_runs','sync_state')")
-          test "$count" = "4"
+          count=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select count(*) from information_schema.tables where table_schema='fieldclimate' and table_name in ('schema_migrations','stations','readings','sync_runs','sync_state')")
+          test "$count" = "5"
           constraint=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select count(*) from pg_constraint where conname='uq_fieldclimate_reading'")
           test "$constraint" = "1"
+          version=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select version from fieldclimate.schema_migrations where version='001_initial_schema'")
+          test "$version" = "001_initial_schema"
