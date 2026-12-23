@@ -143,7 +143,13 @@ jobs:
           except HTTPError as error:
               assert error.code == 409, error.code
 
-          print("Read-only API, manual sync queue and conflict checks passed.")
+          requests = json.load(urlopen(base + "/api/v1/sync/requests?limit=5"))
+          assert len(requests["items"]) == 1, requests
+          queued = requests["items"][0]
+          assert queued["status"] == "queued", queued
+          assert "requestedBy" not in queued and "errorSummary" not in queued, queued
+
+          print("Read-only API, safe sync request status, manual queue and conflict checks passed.")
           PY
       - name: Verify queued manual request is visible only to the worker role
         env:
