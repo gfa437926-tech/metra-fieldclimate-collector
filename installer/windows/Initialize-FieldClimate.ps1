@@ -99,20 +99,22 @@ try {
     Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "select 1") | Out-Null
 
     $random = New-Object byte[] 36
-    [Security.Cryptography.RandomNumberGenerator]::Fill($random)
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($random) } finally { $rng.Dispose() }
     $appPassword = [Convert]::ToBase64String($random).TrimEnd("=").Replace("+", "-").Replace("/", "_")
 
-    $roleSql = @"
+    $roleSql = @'
 DO $role$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fieldclimate_app') THEN
-        EXECUTE format('ALTER ROLE fieldclimate_app WITH LOGIN PASSWORD %L', '$appPassword');
+        EXECUTE format('ALTER ROLE fieldclimate_app WITH LOGIN PASSWORD %L', '__APP_PASSWORD__');
     ELSE
-        EXECUTE format('CREATE ROLE fieldclimate_app LOGIN PASSWORD %L', '$appPassword');
+        EXECUTE format('CREATE ROLE fieldclimate_app LOGIN PASSWORD %L', '__APP_PASSWORD__');
     END IF;
 END
 $role$;
-"@
+'@
+    $roleSql = $roleSql.Replace("__APP_PASSWORD__", $appPassword)
     $roleFile = Join-Path $env:TEMP ("fieldclimate-role-" + [Guid]::NewGuid().ToString("N") + ".sql")
     Set-Content -Path $roleFile -Value $roleSql -Encoding UTF8
     try {
