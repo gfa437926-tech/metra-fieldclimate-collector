@@ -61,7 +61,7 @@ jobs:
       - name: Install PostgreSQL client tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-client
+          sudo apt-get install -y postgresql-client-16
       - name: Create isolated owner and runtime roles
         env:
           PGPASSWORD: test-password
@@ -116,13 +116,13 @@ jobs:
           values ('backup-check-001', 'Backup Check', '2026-12-23T10:00:00Z', 'hourly',
                   '{"TA":{"name":"Air temperature","unit":"C","values":{"avg":17.5}}}'::jsonb);
           SQL
-          PGPASSWORD=owner-test-password pg_dump -h 127.0.0.1 -U fieldclimate_app -d fieldclimate_local --format=custom --no-owner --no-acl --file=/tmp/fieldclimate.backup
+          PGPASSWORD=owner-test-password /usr/lib/postgresql/16/bin/pg_dump -h 127.0.0.1 -U fieldclimate_app -d fieldclimate_local --format=custom --no-owner --no-acl --file=/tmp/fieldclimate.backup
       - name: Restore backup to a new verification database
         env:
           PGPASSWORD: test-password
         run: |
-          createdb -h 127.0.0.1 -U postgres -O fieldclimate_app fieldclimate_restore_ci
-          PGPASSWORD=owner-test-password pg_restore -h 127.0.0.1 -U fieldclimate_app -d fieldclimate_restore_ci --no-owner --no-acl --exit-on-error /tmp/fieldclimate.backup
+          /usr/lib/postgresql/16/bin/createdb -h 127.0.0.1 -U postgres -O fieldclimate_app fieldclimate_restore_ci
+          PGPASSWORD=owner-test-password /usr/lib/postgresql/16/bin/pg_restore -h 127.0.0.1 -U fieldclimate_app -d fieldclimate_restore_ci --no-owner --no-acl --exit-on-error /tmp/fieldclimate.backup
           sed 's/fieldclimate_local/fieldclimate_restore_ci/g' database/postgresql/002_runtime_permissions.sql > /tmp/fieldclimate-restore-grants.sql
           psql -h 127.0.0.1 -U postgres -d fieldclimate_restore_ci -v ON_ERROR_STOP=1 -f /tmp/fieldclimate-restore-grants.sql
           PGPASSWORD=api-test-password psql -h 127.0.0.1 -U fieldclimate_api -d fieldclimate_restore_ci -v ON_ERROR_STOP=1 -Atc "select count(*) from fieldclimate.stations where station_id='backup-check-001'" | grep -qx "1"
