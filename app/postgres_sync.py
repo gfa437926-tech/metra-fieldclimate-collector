@@ -1,9 +1,8 @@
 import asyncio
-import json
 import logging
-import time
 from datetime import datetime, timezone, timedelta
 from typing import Any
+from urllib.parse import quote
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -40,6 +39,31 @@ def first_present(*values):
     for value in values:
         if value is not None and value != "":
             return value
+    return None
+
+
+def parse_timezone_offset(payload: Any) -> int | None:
+    """Read FieldClimate's station timezone_offset, expressed in minutes."""
+    if not isinstance(payload, dict):
+        return None
+
+    for key in ("timezone_offset", "timezone_offset_minutes", "timezoneOffset"):
+        value = payload.get(key)
+        if value in (None, ""):
+            continue
+        try:
+            offset = int(float(value))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if -14 * 60 <= offset <= 14 * 60:
+            return offset
+
+    for key in ("station", "data", "location", "timezone"):
+        nested = payload.get(key)
+        if isinstance(nested, dict):
+            nested_offset = parse_timezone_offset(nested)
+            if nested_offset is not None:
+                return nested_offset
     return None
 
 
@@ -87,25 +111,38 @@ def station_payload(item: dict) -> dict:
             first_value(item, "altitude", "altitude_m"),
             position.get("altitude"),
         ),
-        "metadata": Jsonb(item),
+        "timezone_offset_minutes": parse_timezone_offset(item),
+        "provider_metadata": item,
         "last_synced_at": datetime.now(timezone.utc),
     }
 
 
-def parse_timestamp(value):
+def parse_timestamp(value: Any, timezone_offset_minutes: int = 0):
+    """Convert FieldClimate station-local timestamps to a normalized UTC instant.
+
+    Numeric timestamps and naive date strings returned by FieldClimate represent
+    the station's local wall clock. Explicitly zoned ISO strings are already
+    unambiguous and are converted directly to UTC.
+    """
     if isinstance(value, (int, float)):
         seconds = value / 1000 if value > 10_000_000_000 else value
+        seconds -= timezone_offset_minutes * 60
         return datetime.fromtimestamp(seconds, tz=timezone.utc)
+
     if isinstance(value, str):
         try:
             parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc) - timedelta(minutes=timezone_offset_minutes)
+            else:
+                parsed = parsed.astimezone(timezone.utc)
+            return parsed
         except ValueError:
             return None
     return None
 
 
-def extract_records(payload: Any) -> list[dict]:
+def extract_records(payload: Any, timezone_offset_minutes: int = 0) -> list[dict]:
     records = []
     if isinstance(payload, dict) and isinstance(payload.get("dates"), list):
         raw_sensors = payload.get("data")
@@ -122,7 +159,7 @@ def extract_records(payload: Any) -> list[dict]:
             sensors = []
 
         for index, raw_date in enumerate(payload["dates"]):
-            stamp = parse_timestamp(raw_date)
+            stamp = parse_timestamp(raw_date, timezone_offset_minutes)
             if stamp is None:
                 continue
             measurements = {}
@@ -161,7 +198,7 @@ def extract_records(payload: Any) -> list[dict]:
             continue
         stamp = None
         for key in ("recorded_at", "timestamp", "date", "time", "datetime", "dt"):
-            stamp = parse_timestamp(item.get(key))
+            stamp = parse_timestamp(item.get(key), timezone_offset_minutes)
             if stamp:
                 break
         if stamp:
@@ -192,6 +229,120 @@ fetched_at = EXCLUDED.fetched_at
 """
 
 
+def cached_timezone_info(metadata: Any):
+    if not isinstance(metadata, dict):
+        return None, None
+    offset = metadata.get("timezone_offset_minutes")
+    checked_at = metadata.get("timezone_checked_at")
+    try:
+        offset = int(offset)
+        checked = datetime.fromisoformat(str(checked_at).replace("Z", "+00:00"))
+        if checked.tzinfo is None:
+            checked = checked.replace(tzinfo=timezone.utc)
+        else:
+            checked = checked.astimezone(timezone.utc)
+    except (TypeError, ValueError, OverflowError):
+        return None, None
+    if -14 * 60 <= offset <= 14 * 60:
+        return offset, checked
+    return None, None
+
+
+async def resolve_station_timezone(
+    api: FieldClimateClient,
+    station: dict,
+    cached_metadata: Any,
+    now: datetime,
+) -> tuple[int | None, dict]:
+    """Use list metadata, a fresh DB cache, then the documented station detail endpoint."""
+    supplied_offset = station.pop("timezone_offset_minutes", None)
+    provider_metadata = station.pop("provider_metadata", {})
+    cached_offset, checked_at = cached_timezone_info(cached_metadata)
+
+    if supplied_offset is not None:
+        offset = supplied_offset
+        checked = now
+        source = "user_stations"
+    elif (
+        cached_offset is not None
+        and checked_at is not None
+        and now - checked_at < timedelta(days=config.TIMEZONE_CACHE_DAYS)
+    ):
+        offset = cached_offset
+        checked = checked_at
+        source = "database_cache"
+    else:
+        try:
+            detail = await api.get(f"/station/{quote(station['station_id'], safe='')}")
+            offset = parse_timezone_offset(detail)
+            checked = now
+            source = "station_detail"
+            if offset is None:
+                # METOS documents timezone_offset as present for configured local
+                # station time. An absent value is treated as UTC and logged.
+                offset = 0
+                log.warning("Station %s has no timezone_offset; assuming UTC", station["station_id"])
+        except Exception as exc:
+            if cached_offset is not None:
+                offset = cached_offset
+                checked = checked_at or now
+                source = "stale_database_cache"
+                log.warning(
+                    "Timezone detail unavailable for station %s; using cached offset %s minutes: %s",
+                    station["station_id"], offset, exc,
+                )
+            else:
+                return None, {
+                    "provider": provider_metadata,
+                    "timezone_offset_minutes": None,
+                    "timezone_checked_at": None,
+                    "timezone_offset_source": "unavailable",
+                }
+
+    metadata = {
+        "provider": provider_metadata,
+        "timezone_offset_minutes": offset,
+        "timezone_checked_at": checked.isoformat(),
+        "timezone_offset_source": source,
+    }
+    return offset, metadata
+
+
+def latest_readings_by_group(station_id: str) -> dict[str, datetime]:
+    with psycopg.connect(config.POSTGRES_DSN) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT group_name, max(recorded_at)
+                FROM fieldclimate.readings
+                WHERE station_id = %s
+                GROUP BY group_name
+                """,
+                (station_id,),
+            )
+            return {group: timestamp for group, timestamp in cursor.fetchall() if timestamp is not None}
+
+
+def sync_window(
+    group: str,
+    last_recorded_at: datetime | None,
+    now_utc: datetime,
+    timezone_offset_minutes: int,
+) -> tuple[int, int]:
+    overlap = timedelta(hours=3) if group == "hourly" else timedelta(hours=48)
+    if last_recorded_at is None:
+        start_utc = now_utc - timedelta(days=config.LOOKBACK_DAYS)
+    else:
+        if last_recorded_at.tzinfo is None:
+            last_recorded_at = last_recorded_at.replace(tzinfo=timezone.utc)
+        start_utc = last_recorded_at.astimezone(timezone.utc) - overlap
+
+    offset = timedelta(minutes=timezone_offset_minutes)
+    start = int((start_utc + offset).timestamp())
+    end = int((now_utc + offset).timestamp())
+    return start, end
+
+
 async def sync_once():
     if not config.POSTGRES_DSN:
         raise RuntimeError("Set FIELDCLIMATE_POSTGRES to the dedicated FieldClimate PostgreSQL database.")
@@ -206,22 +357,45 @@ async def sync_once():
     station_count = reading_count = 0
     errors = []
     try:
+        now_utc = datetime.now(timezone.utc)
         station_response = await api.get("/user/stations")
-        stations = [station_payload(x) for x in as_list(station_response) if isinstance(x, dict)]
-        stations = [x for x in stations if x]
+        station_candidates = [
+            station_payload(x) for x in as_list(station_response) if isinstance(x, dict)
+        ]
+        stations = [station for station in station_candidates if station]
         with psycopg.connect(config.POSTGRES_DSN) as connection:
             with connection.cursor() as cursor:
-                for station in stations:
-                    cursor.execute(UPSERT_STATION, station)
-        station_count = len(stations)
-        end = int(time.time())
-        start = int((datetime.now(timezone.utc) - timedelta(days=config.LOOKBACK_DAYS)).timestamp())
+                cursor.execute("SELECT station_id, metadata FROM fieldclimate.stations")
+                cached_metadata = dict(cursor.fetchall())
 
         for station in stations:
+            offset, metadata = await resolve_station_timezone(
+                api, station, cached_metadata.get(station["station_id"]), now_utc
+            )
+            if offset is None:
+                errors.append(f"{station['station_id']}: timezone_offset unavailable")
+                log.error("Skipping station %s because its timezone offset is unavailable", station["station_id"])
+                continue
+            station["timezone_offset_minutes"] = offset
+            station["metadata"] = Jsonb(metadata)
+            with psycopg.connect(config.POSTGRES_DSN) as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(UPSERT_STATION, station)
+            station["timezone_offset_minutes"] = offset
+
+        station_count = len(stations)
+        for station in stations:
+            offset = station.get("timezone_offset_minutes")
+            if offset is None:
+                continue
+            previous = latest_readings_by_group(station["station_id"])
             for group in config.GROUPS:
                 try:
-                    payload = await api.get(f"/data/{station['station_id']}/{group}/from/{start}/to/{end}")
-                    records = extract_records(payload)
+                    start, end = sync_window(group, previous.get(group), now_utc, offset)
+                    payload = await api.get(
+                        f"/data/{quote(station['station_id'], safe='')}/{group}/from/{start}/to/{end}"
+                    )
+                    records = extract_records(payload, offset)
                     fetched_at = datetime.now(timezone.utc)
                     rows = [{
                         "station_id": station["station_id"],
@@ -231,7 +405,11 @@ async def sync_once():
                         "latitude": station["latitude"],
                         "longitude": station["longitude"],
                         "altitude_m": station["altitude_m"],
-                        "measurements": Jsonb({"group": group, "values": item["measurements"]}),
+                        "measurements": Jsonb({
+                            "group": group,
+                            "timezone_offset_minutes": offset,
+                            "values": item["measurements"],
+                        }),
                         "raw_data": Jsonb(item["measurements"]),
                         "fetched_at": fetched_at,
                     } for item in records]
@@ -240,7 +418,10 @@ async def sync_once():
                             with connection.cursor() as cursor:
                                 cursor.executemany(UPSERT_READING, rows)
                     reading_count += len(rows)
-                    log.info("%s %s: %d records upserted", station["station_id"], group, len(rows))
+                    log.info(
+                        "%s %s: %d records upserted; station UTC offset=%+d minutes",
+                        station["station_id"], group, len(rows), offset,
+                    )
                 except Exception as exc:
                     errors.append(f"{station['station_id']}:{group}: {type(exc).__name__}: {exc}")
                     log.exception("Sync failed station=%s group=%s", station["station_id"], group)
@@ -252,9 +433,13 @@ async def sync_once():
                     """UPDATE fieldclimate.sync_runs
                        SET finished_at=now(), status=%s, stations_seen=%s,
                            readings_upserted=%s, error_summary=%s WHERE id=%s""",
-                    (status, station_count, reading_count, "\n".join(errors)[:8000] or None, run_id),
+                    (status, station_count, reading_count, "
+".join(errors)[:8000] or None, run_id),
                 )
-        log.info("Sync completed status=%s stations=%d readings=%d errors=%d", status, station_count, reading_count, len(errors))
+        log.info(
+            "Sync completed status=%s stations=%d readings=%d errors=%d",
+            status, station_count, reading_count, len(errors),
+        )
     except Exception as exc:
         with psycopg.connect(config.POSTGRES_DSN) as connection:
             with connection.cursor() as cursor:
