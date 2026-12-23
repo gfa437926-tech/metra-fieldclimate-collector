@@ -161,6 +161,36 @@ try {
         if ([string]::IsNullOrWhiteSpace($clientSecret)) { throw "OAuth Client Secret مطلوب." }
     }
 
+    # Refuse to take over an unrelated database or an orphaned set of service roles.
+    $databaseExists = Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @(
+        "-t", "-A", "-c",
+        "select 1 from pg_database where datname='fieldclimate_local'"
+    )
+    $databasePresent = (($databaseExists -join "").Trim() -eq "1")
+    $databaseState = "missing"
+    if ($databasePresent) {
+        $databaseStateResult = Invoke-Psql $psqlPath "fieldclimate_local" $PostgresAdmin $adminPassword @(
+            "-t", "-A", "-c",
+            "select case when to_regclass('fieldclimate.schema_migrations') is not null then 'managed' when exists (select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname not in ('pg_catalog','information_schema') and c.relkind in ('r','p','v','m','S') and c.relname not like 'pg_%') then 'occupied' else 'empty' end"
+        )
+        $databaseState = (($databaseStateResult -join "").Trim())
+        if ($databaseState -eq "occupied") {
+            throw "قاعدة fieldclimate_local موجودة وتحتوي على جداول غير معروفة. لن يتم تغيير ملكيتها أو صلاحياتها تلقائياً."
+        }
+        if ($databaseState -eq "managed" -and -not $existingInstallerCredentials) {
+            throw "قاعدة FieldClimate موجودة، لكن ملف بيانات اعتماد التثبيت غير متاح. أوقفنا التعديل لحماية البيانات؛ يلزم استعادة بيانات اعتماد التثبيت أو مراجعتها."
+        }
+    }
+
+    $existingRoleCount = Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @(
+        "-t", "-A", "-c",
+        "select count(*) from pg_roles where rolname in ('fieldclimate_app','fieldclimate_api','fieldclimate_worker')"
+    )
+    $roleCount = [int](($existingRoleCount -join "").Trim())
+    if ($roleCount -gt 0 -and -not $existingInstallerCredentials) {
+        throw "تم العثور على أدوار قاعدة بيانات تحمل أسماء FieldClimate دون ملف اعتماد محمي معروف. أوقفنا تدوير كلمات المرور التلقائي لحمايتها."
+    }
+
     $appPassword = if ($existingInstallerCredentials -and $existingInstallerCredentials.schemaOwnerPassword) {
         $existingInstallerCredentials.schemaOwnerPassword
     } else { New-RandomDatabasePassword }
@@ -215,11 +245,12 @@ $roles$;
         Remove-Item $roleFile -Force -ErrorAction SilentlyContinue
     }
 
-    $databaseExists = Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-t", "-A", "-c", "select 1 from pg_database where datname='fieldclimate_local'")
-    if (($databaseExists -join "").Trim() -ne "1") {
+    if (-not $databasePresent) {
         Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "CREATE DATABASE fieldclimate_local OWNER fieldclimate_app ENCODING 'UTF8' TEMPLATE template0") | Out-Null
-    } else {
+    } elseif ($databaseState -eq "empty" -or $databaseState -eq "managed") {
         Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "ALTER DATABASE fieldclimate_local OWNER TO fieldclimate_app") | Out-Null
+    } else {
+        throw "حالة قاعدة fieldclimate_local غير معروفة؛ تم إيقاف إعدادها."
     }
 
     $installRoot = Split-Path $PSScriptRoot -Parent
