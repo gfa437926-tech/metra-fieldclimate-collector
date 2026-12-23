@@ -53,6 +53,7 @@
 - `GET /api/v1/stations?search=...&limit=500&offset=0`
 - `GET /api/v1/stations/{stationId}/readings?group=hourly|daily&limit=100`
 - `GET /api/v1/sync/runs?limit=20`
+- `GET /api/v1/sync/requests?limit=10` — يعرض حالة طلب المزامنة اليدوي فقط، دون هوية صاحب الطلب أو ملخص أخطاء العامل.
 
 عنوان الاستماع الافتراضي: `http://127.0.0.1:5187`. عند تثبيت نسخة Windows تُقدَّم ملفات Flutter Web من نفس الخادم عبر `http://127.0.0.1:5187/`؛ كما تعمل API على العنوان نفسه لتجنب CORS. لا تفتح API على الشبكة المحلية دون مصادقة وإعداد شبكة صريح.
 
