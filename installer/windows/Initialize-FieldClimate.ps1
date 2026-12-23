@@ -106,14 +106,27 @@ try {
     Set-Acl -Path $dataRoot -AclObject $acl
 
     $bootstrapSecretPath = Join-Path $dataRoot "postgres-admin.bootstrap.dpapi"
-    $configPath = Join-Path $dataRoot "config.dpapi"
-    $existingConfig = $null
-    if (Test-Path $configPath) {
+    $installerCredentialsPath = Join-Path $dataRoot "installer-credentials.dpapi"
+    $apiConfigPath = Join-Path $dataRoot "api-config.dpapi"
+    $workerConfigPath = Join-Path $dataRoot "worker-config.dpapi"
+
+    $existingInstallerCredentials = $null
+    if (Test-Path $installerCredentialsPath) {
         try {
-            $existingJson = Unprotect-DpapiText $configPath
-            if ($existingJson) { $existingConfig = $existingJson | ConvertFrom-Json }
+            $stored = Unprotect-DpapiText $installerCredentialsPath
+            if ($stored) { $existingInstallerCredentials = $stored | ConvertFrom-Json }
         } catch {
-            $existingConfig = $null
+            $existingInstallerCredentials = $null
+        }
+    }
+
+    $existingWorkerConfig = $null
+    if (Test-Path $workerConfigPath) {
+        try {
+            $stored = Unprotect-DpapiText $workerConfigPath
+            if ($stored) { $existingWorkerConfig = $stored | ConvertFrom-Json }
+        } catch {
+            $existingWorkerConfig = $null
         }
     }
 
@@ -127,8 +140,8 @@ try {
     if ($postgresBootstrap.Installed) {
         $adminPassword = $postgresBootstrap.AdminPassword
         Protect-DpapiText $bootstrapSecretPath $adminPassword
-    } elseif ($existingConfig -and $existingConfig.postgresAdminPassword) {
-        $adminPassword = $existingConfig.postgresAdminPassword
+    } elseif ($existingInstallerCredentials -and $existingInstallerCredentials.postgresAdminPassword) {
+        $adminPassword = $existingInstallerCredentials.postgresAdminPassword
     } elseif (Test-Path $bootstrapSecretPath) {
         $adminPassword = Unprotect-DpapiText $bootstrapSecretPath
     } else {
@@ -138,9 +151,9 @@ try {
 
     Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "select 1") | Out-Null
 
-    if ($existingConfig -and $existingConfig.clientId -and $existingConfig.clientSecret) {
-        $clientId = $existingConfig.clientId
-        $clientSecret = $existingConfig.clientSecret
+    if ($existingWorkerConfig -and $existingWorkerConfig.clientId -and $existingWorkerConfig.clientSecret) {
+        $clientId = $existingWorkerConfig.clientId
+        $clientSecret = $existingWorkerConfig.clientSecret
     } else {
         $clientId = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client ID:" $false
         if ([string]::IsNullOrWhiteSpace($clientId)) { throw "OAuth Client ID مطلوب." }
@@ -148,9 +161,15 @@ try {
         if ([string]::IsNullOrWhiteSpace($clientSecret)) { throw "OAuth Client Secret مطلوب." }
     }
 
-    $appPassword = New-RandomDatabasePassword
-    $apiPassword = New-RandomDatabasePassword
-    $workerPassword = New-RandomDatabasePassword
+    $appPassword = if ($existingInstallerCredentials -and $existingInstallerCredentials.schemaOwnerPassword) {
+        $existingInstallerCredentials.schemaOwnerPassword
+    } else { New-RandomDatabasePassword }
+    $apiPassword = if ($existingInstallerCredentials -and $existingInstallerCredentials.apiPassword) {
+        $existingInstallerCredentials.apiPassword
+    } else { New-RandomDatabasePassword }
+    $workerPassword = if ($existingInstallerCredentials -and $existingInstallerCredentials.workerPassword) {
+        $existingInstallerCredentials.workerPassword
+    } else { New-RandomDatabasePassword }
 
     $dataRoot = Join-Path $env:ProgramData "FieldClimate"
     New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
@@ -224,21 +243,32 @@ $roles$;
 
     $workerDsn = "postgresql://fieldclimate_worker:" + $workerPassword + "@" + $PostgresHost + ":" + $PostgresPort + "/fieldclimate_local"
     $apiConnectionString = "Host=$PostgresHost;Port=$PostgresPort;Database=fieldclimate_local;Username=fieldclimate_api;Password=$apiPassword;Pooling=true"
-    $configuration = @{
-        postgresDsn = $workerDsn
+    # Split app runtime secrets so the API launcher never reads worker/OAuth/admin credentials.
+    $apiConfiguration = @{
         connectionString = $apiConnectionString
-        postgresAdminPassword = $adminPassword
-        schemaOwnerPassword = $appPassword
+    } | ConvertTo-Json -Compress
+
+    $workerConfiguration = @{
+        postgresDsn = $workerDsn
         clientId = $clientId
         clientSecret = $clientSecret
         tokenUrl = "https://oauth.fieldclimate.com/token"
         apiBase = "https://api.fieldclimate.com/v2"
     } | ConvertTo-Json -Compress
 
-    $secureConfiguration = ConvertTo-SecureString $configuration -AsPlainText -Force
-    $encryptedConfiguration = ConvertFrom-SecureString $secureConfiguration
-    Set-Acl -Path $dataRoot -AclObject $acl
-    Set-Content -Path (Join-Path $dataRoot "config.dpapi") -Value $encryptedConfiguration -Encoding ASCII
+    $installerCredentials = @{
+        postgresAdminPassword = $adminPassword
+        schemaOwnerPassword = $appPassword
+        apiPassword = $apiPassword
+        workerPassword = $workerPassword
+        postgresHost = $PostgresHost
+        postgresPort = $PostgresPort
+        database = "fieldclimate_local"
+    } | ConvertTo-Json -Compress
+
+    Protect-DpapiText $apiConfigPath $apiConfiguration
+    Protect-DpapiText $workerConfigPath $workerConfiguration
+    Protect-DpapiText $installerCredentialsPath $installerCredentials
     Remove-Item $bootstrapSecretPath -Force -ErrorAction SilentlyContinue
     $adminPassword = $null
     $appPassword = $null
@@ -247,9 +277,11 @@ $roles$;
     $workerDsn = $null
     $apiConnectionString = $null
     $clientSecret = $null
-    $configuration = $null
-    $secureConfiguration = $null
-    $encryptedConfiguration = $null
+    $apiConfiguration = $null
+    $workerConfiguration = $null
+    $installerCredentials = $null
+    $existingInstallerCredentials = $null
+    $existingWorkerConfig = $null
 
     $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
     $apiLauncher = Join-Path $PSScriptRoot "Start-FieldClimate-Api.ps1"
