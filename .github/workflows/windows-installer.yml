@@ -49,12 +49,20 @@ jobs:
               raise SystemExit("Android minSdk 21 could not be applied.")
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           manifest_source = manifest.read_text()
+          if "android.permission.INTERNET" not in manifest_source:
+              manifest_source = manifest_source.replace(
+                  "<application",
+                  '<uses-permission android:name="android.permission.INTERNET" />\\n    <application',
+                  1,
+              )
           manifest_source = manifest_source.replace(
               "<application",
-              '<application android:networkSecurityConfig="@xml/network_security_config"',
+              '<application android:networkSecurityConfig="@xml/network_security_config" android:label="FieldClimate"',
               1,
           )
           manifest.write_text(manifest_source)
+          if "android.permission.INTERNET" not in manifest.read_text():
+              raise SystemExit("Android INTERNET permission is missing.")
           xml_dir = Path("android/app/src/main/res/xml")
           xml_dir.mkdir(parents=True, exist_ok=True)
           xml_dir.joinpath("network_security_config.xml").write_text(
