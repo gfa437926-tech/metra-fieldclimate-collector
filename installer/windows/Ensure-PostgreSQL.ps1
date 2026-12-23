@@ -1,0 +1,202 @@
+param(
+    [string]$PostgresHost = "127.0.0.1",
+    [int]$PreferredPort = 5432
+)
+
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+
+$PostgresInstallerVersion = "18.7-4"
+$PostgresInstallerUrl = "https://get.enterprisedb.com/postgresql/postgresql-18.7-4-windows-x64.exe"
+$PostgresInstallerSha256 = "876970DC052A2D519510D746AD71F48950257F9311EE7884B85B5002E890B714"
+$PostgresMajor = 18
+
+function New-RandomPassword {
+    $bytes = New-Object byte[] 48
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return [Convert]::ToBase64String($bytes).TrimEnd("=").Replace("+", "A").Replace("/", "B")
+}
+
+function Test-TcpPortAvailable([int]$Port) {
+    $listener = $null
+    try {
+        $listener = New-Object System.Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $Port)
+        $listener.Start()
+        return $true
+    } catch {
+        return $false
+    } finally {
+        if ($listener) { $listener.Stop() }
+    }
+}
+
+function Find-FreePostgresPort([int]$StartPort) {
+    for ($port = $StartPort; $port -le ($StartPort + 20); $port++) {
+        if (Test-TcpPortAvailable $port) { return $port }
+    }
+    throw "لم يتم العثور على منفذ PostgreSQL متاح بين $StartPort و$($StartPort + 20)."
+}
+
+function Get-ServicePostgresDetails($Service) {
+    $serviceInfo = Get-CimInstance Win32_Service -Filter ("Name='{0}'" -f $Service.Name)
+    $pathMatch = [regex]::Match($serviceInfo.PathName, '"(?<exe>[^"]*pg_ctl\.exe)"')
+    if (-not $pathMatch.Success) {
+        $pathMatch = [regex]::Match($serviceInfo.PathName, '(?<exe>[A-Za-z]:\\[^ ]*pg_ctl\.exe)')
+    }
+    if (-not $pathMatch.Success) {
+        throw "تعذر تحديد مسار PostgreSQL للـ service $($Service.Name)."
+    }
+
+    $binDirectory = Split-Path $pathMatch.Groups["exe"].Value -Parent
+    $psqlPath = Join-Path $binDirectory "psql.exe"
+    if (-not (Test-Path $psqlPath)) {
+        throw "لم يتم العثور على psql.exe بجانب خدمة PostgreSQL الحالية."
+    }
+
+    $dataMatch = [regex]::Match($serviceInfo.PathName, '-D\s+"(?<data>[^"]+)"')
+    $port = 5432
+    if ($dataMatch.Success) {
+        $configuration = Join-Path $dataMatch.Groups["data"].Value "postgresql.conf"
+        if (Test-Path $configuration) {
+            $portLine = Select-String -Path $configuration -Pattern '^\s*port\s*=\s*(\d+)' | Select-Object -Last 1
+            if ($portLine -and $portLine.Matches.Count -gt 0) {
+                $port = [int]$portLine.Matches[0].Groups[1].Value
+            }
+        }
+    }
+
+    return [pscustomobject]@{
+        ServiceName = $Service.Name
+        Port = $port
+        PsqlPath = $psqlPath
+    }
+}
+
+$services = @(Get-Service | Where-Object { $_.Name -like "postgresql*" } | Sort-Object Name -Descending)
+if ($services.Count -gt 0) {
+    $service = $services | Where-Object { $_.Status -eq "Running" } | Select-Object -First 1
+    if (-not $service) {
+        $service = $services | Select-Object -First 1
+        Start-Service -Name $service.Name
+        $service = Get-Service -Name $service.Name
+        $service.WaitForStatus("Running", [TimeSpan]::FromSeconds(60))
+    }
+
+    $details = Get-ServicePostgresDetails $service
+    return [pscustomobject]@{
+        Installed = $false
+        ServiceName = $details.ServiceName
+        Port = $details.Port
+        PsqlPath = $details.PsqlPath
+        AdminPassword = $null
+    }
+}
+
+# No PostgreSQL Windows service exists. Install a pinned EDB PostgreSQL 18 package.
+$port = Find-FreePostgresPort $PreferredPort
+$adminPassword = New-RandomPassword
+$workRoot = Join-Path $env:ProgramData ("FieldClimate\postgres-bootstrap-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force -Path $workRoot | Out-Null
+
+try {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $directory = Get-Item $workRoot
+    $acl = $directory.GetAccessControl()
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($principal in @($identity, "SYSTEM", "BUILTIN\Administrators")) {
+        $rule = New-Object Security.AccessControl.FileSystemAccessRule(
+            $principal,
+            [Security.AccessControl.FileSystemRights]::FullControl,
+            [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit,
+            [Security.AccessControl.PropagationFlags]::None,
+            [Security.AccessControl.AccessControlType]::Allow
+        )
+        $acl.AddAccessRule($rule)
+    }
+    $directory.SetAccessControl($acl)
+
+    $installerPath = Join-Path $workRoot "postgresql-$PostgresInstallerVersion-windows-x64.exe"
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri $PostgresInstallerUrl -OutFile $installerPath -UseBasicParsing
+
+    $actualHash = (Get-FileHash -Path $installerPath -Algorithm SHA256).Hash.ToUpperInvariant()
+    if ($actualHash -ne $PostgresInstallerSha256) {
+        throw "فشل التحقق من SHA-256 لحزمة PostgreSQL. تم إلغاء التثبيت."
+    }
+
+    $signature = Get-AuthenticodeSignature -FilePath $installerPath
+    if ($signature.Status -ne [Management.Automation.SignatureStatus]::Valid -or
+        $signature.SignerCertificate.Subject -notmatch "EnterpriseDB") {
+        throw "تعذر التحقق من توقيع EnterpriseDB لحزمة PostgreSQL. تم إلغاء التثبيت."
+    }
+
+    $optionFile = Join-Path $workRoot "postgresql-install.options"
+    @(
+        "mode=unattended"
+        "unattendedmodeui=none"
+        "superpassword=$adminPassword"
+        "servicepassword=$adminPassword"
+        "serverport=$port"
+        "disable-components=pgAdmin,stackbuilder"
+        "install_runtimes=1"
+        "enable_acledit=1"
+        "create_shortcuts=0"
+    ) | Set-Content -Path $optionFile -Encoding ASCII
+
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $installerPath
+    $startInfo.Arguments = '--optionfile "' + $optionFile + '"'
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+    if (-not $process.Start()) {
+        throw "تعذر بدء مثبت PostgreSQL."
+    }
+    $process.WaitForExit()
+    $installerExitCode = $process.ExitCode
+    $process.Dispose()
+    if ($installerExitCode -ne 0) {
+        throw "فشل مثبت PostgreSQL برمز خروج $installerExitCode. لم يتم تعديل أي قاعدة بيانات موجودة."
+    }
+
+    $serviceName = "postgresql-x64-$PostgresMajor"
+    $installedService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+    if (-not $installedService) {
+        $installedService = Get-Service | Where-Object { $_.Name -like "postgresql*" } |
+            Sort-Object Name -Descending | Select-Object -First 1
+    }
+    if (-not $installedService) {
+        throw "انتهى مثبت PostgreSQL لكن لم يتم العثور على خدمة قاعدة البيانات."
+    }
+
+    $installedService = Get-Service -Name $installedService.Name
+    if ($installedService.Status -ne "Running") {
+        Start-Service -Name $installedService.Name
+        $installedService = Get-Service -Name $installedService.Name
+        $installedService.WaitForStatus("Running", [TimeSpan]::FromSeconds(90))
+    }
+
+    $psqlPath = Join-Path $env:ProgramFiles "PostgreSQL\$PostgresMajor\bin\psql.exe"
+    if (-not (Test-Path $psqlPath)) {
+        $psqlPath = Get-ChildItem (Join-Path $env:ProgramFiles "PostgreSQL") -Filter "psql.exe" -Recurse -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
+    }
+    if (-not $psqlPath) {
+        throw "تم تثبيت PostgreSQL لكن لم يتم العثور على أداة psql."
+    }
+
+    return [pscustomobject]@{
+        Installed = $true
+        ServiceName = $installedService.Name
+        Port = $port
+        PsqlPath = $psqlPath
+        AdminPassword = $adminPassword
+    }
+} finally {
+    # EDB's installer log can contain installer parameters; remove it after completion.
+    Remove-Item (Join-Path $env:TEMP "install-postgresql.log") -Force -ErrorAction SilentlyContinue
+    Remove-Item $workRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
