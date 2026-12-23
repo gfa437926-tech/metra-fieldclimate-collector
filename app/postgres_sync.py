@@ -671,6 +671,9 @@ async def main():
             request_id = claim_sync_request()
             if request_id is not None:
                 await process_manual_sync_request(request_id)
+                # A manual run satisfies the immediate observation refresh;
+                # do not run a second full cycle immediately afterwards.
+                next_periodic_sync = loop.time() + config.INTERVAL_SECONDS
                 continue
 
             now = loop.time()
