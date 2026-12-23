@@ -56,6 +56,24 @@ class PostgresSyncParsingTests(unittest.TestCase):
         self.assertEqual(records[0]["measurements"]["TA"]["values"]["avg"], 12.5)
         self.assertEqual(records[1]["measurements"]["TA"]["values"]["min"], 10.5)
 
+
+    def test_extract_records_supports_sensor_dictionary_payload(self):
+        records = extract_records({
+            "dates": [1_700_000_000],
+            "data": {
+                "TA": {
+                    "name": "Air temperature",
+                    "unit": "°C",
+                    "aggr": {"avg": [19.25]},
+                }
+            },
+        })
+        self.assertEqual(len(records), 1)
+        self.assertEqual(
+            records[0]["measurements"]["TA"]["values"]["avg"],
+            19.25,
+        )
+
     def test_extract_records_ignores_invalid_timestamps(self):
         self.assertEqual(extract_records([{"timestamp": "not-a-date"}]), [])
 
