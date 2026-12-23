@@ -30,13 +30,15 @@ jobs:
           cache: true
       - name: Generate Flutter platform scaffolding
         run: flutter create --platforms=android,web --org=app.fieldclimate --project-name=fieldclimate_app .
-      - name: Enable local loopback HTTP for Android development
+      - name: Restrict Android HTTP to localhost
         run: |
+          mkdir -p android/app/src/main/res/xml
+          cp config/network_security_config.xml android/app/src/main/res/xml/network_security_config.xml
           python - <<'PY'
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
-          s = s.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+          s = s.replace("<application", '<application android:networkSecurityConfig="@xml/network_security_config"', 1)
           p.write_text(s)
           PY
       - name: Cache Gradle dependencies
