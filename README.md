@@ -72,3 +72,19 @@
 - عقد Backend موحد لمنظومة METRA الكلاسيكية ليس جزءاً منفذاً من هذا المشروع.
 - يجب الاستمرار في مراقبة سجلات Actions وحدود FieldClimate API وحداثة البيانات.
 - نجاح نشر GitHub Pages لا يثبت وحده أن المتصفح نجح في قراءة Supabase؛ افحص حالة الاتصال في اللوحة وأدوات المطور عند اختبار الواجهة.
+
+
+## Local PostgreSQL/.NET transition (in progress)
+
+The current `main` branch documents the earlier Supabase-backed deployment. A separate implementation branch, `feat/local-postgresql-dotnet-flutter`, is being prepared for local operation alongside METRA.
+
+The target is a dedicated local database named `metra_fieldclimate`. It may run on the same PostgreSQL server as METRA, but it is a separate database with its own schema and credentials. The METRA database is not migrated or modified by this work.
+
+Initial implementation assets on the transition branch:
+
+- `database/postgresql/001_initial_schema.sql`: isolated FieldClimate schema, stations, hourly/daily readings, sync run history, and idempotency constraint.
+- `docs/LOCAL-POSTGRESQL-SETUP.md`: Windows installation and security requirements.
+- `backend/FieldClimate.Api/`: initial .NET 10 API with local health, station, and reading endpoints.
+- `.github/workflows/dotnet-api.yml`: build validation workflow.
+
+This is a foundation, not yet a production-ready installer or completed application. The existing Python synchronization worker still uses Supabase and has not yet been migrated to local PostgreSQL. Flutter is not yet a complete buildable application in this repository. Do not use the transition branch as a production release until the remaining worker, Flutter client, installer, authentication, and end-to-end tests are completed.
