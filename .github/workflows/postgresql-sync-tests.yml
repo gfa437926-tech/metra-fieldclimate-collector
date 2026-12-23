@@ -6,6 +6,8 @@ on:
     paths:
       - "app/**"
       - "tests/**"
+      - "database/postgresql/**"
+      - "requirements.txt"
       - "requirements-postgresql.txt"
       - ".github/workflows/postgresql-sync-tests.yml"
   pull_request:
@@ -22,7 +24,21 @@ permissions:
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_DB: fieldclimate_local
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fieldclimate_local"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       FIELDCLIMATE_CLIENT_ID: unit-test-client
       FIELDCLIMATE_CLIENT_SECRET: unit-test-secret
@@ -40,3 +56,18 @@ jobs:
         run: python -m compileall -q app tests
       - name: Run parser and normalization tests
         run: python -m unittest discover -s tests -v
+      - name: Apply PostgreSQL schema
+        env:
+          PGPASSWORD: test-password
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          psql -h 127.0.0.1 -U postgres -d fieldclimate_local -v ON_ERROR_STOP=1 -f database/postgresql/001_initial_schema.sql
+      - name: Verify PostgreSQL tables and constraints
+        env:
+          PGPASSWORD: test-password
+        run: |
+          count=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select count(*) from information_schema.tables where table_schema='fieldclimate' and table_name in ('stations','readings','sync_runs','sync_state')")
+          test "$count" = "4"
+          constraint=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select count(*) from pg_constraint where conname='uq_fieldclimate_reading'")
+          test "$constraint" = "1"
