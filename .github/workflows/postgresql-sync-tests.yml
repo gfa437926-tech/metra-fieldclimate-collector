@@ -1,0 +1,42 @@
+name: FieldClimate PostgreSQL worker tests
+
+on:
+  push:
+    branches: ["feat/local-postgresql-dotnet-flutter"]
+    paths:
+      - "app/**"
+      - "tests/**"
+      - "requirements-postgresql.txt"
+      - ".github/workflows/postgresql-sync-tests.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "tests/**"
+      - "requirements-postgresql.txt"
+      - ".github/workflows/postgresql-sync-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FIELDCLIMATE_CLIENT_ID: unit-test-client
+      FIELDCLIMATE_CLIENT_SECRET: unit-test-secret
+      FIELDCLIMATE_POSTGRES: postgresql://test:test@127.0.0.1:5432/test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-postgresql.txt
+      - name: Install PostgreSQL worker dependencies
+        run: python -m pip install -r requirements-postgresql.txt
+      - name: Compile Python modules
+        run: python -m compileall -q app tests
+      - name: Run parser and normalization tests
+        run: python -m unittest discover -s tests -v
