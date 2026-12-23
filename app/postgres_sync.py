@@ -665,9 +665,15 @@ async def main():
     reset_stale_sync_requests()
     loop = asyncio.get_running_loop()
     next_periodic_sync = loop.time()
+    next_stale_request_check = loop.time() + 60
 
     while True:
         try:
+            now = loop.time()
+            if now >= next_stale_request_check:
+                reset_stale_sync_requests()
+                next_stale_request_check = now + 60
+
             request_id = claim_sync_request()
             if request_id is not None:
                 await process_manual_sync_request(request_id)
