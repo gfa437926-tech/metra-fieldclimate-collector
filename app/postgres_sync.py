@@ -331,6 +331,102 @@ def parser_should_hold_cursor(payload: Any, records: list[dict]) -> bool:
     return True
 
 
+def reset_stale_sync_requests() -> None:
+    """Requeue a manual request left processing by a worker that stopped."""
+    with psycopg.connect(config.POSTGRES_DSN) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE fieldclimate.sync_requests
+                SET status = 'queued',
+                    started_at = NULL,
+                    error_summary = NULL
+                WHERE status = 'processing'
+                  AND started_at < now() - interval '30 minutes'
+                """
+            )
+            if cursor.rowcount:
+                log.warning("Requeued %d stale manual sync request(s)", cursor.rowcount)
+
+
+def claim_sync_request():
+    """Atomically claim one queued request; concurrent workers skip locked rows."""
+    with psycopg.connect(config.POSTGRES_DSN) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                WITH candidate AS (
+                    SELECT id
+                    FROM fieldclimate.sync_requests
+                    WHERE status = 'queued'
+                    ORDER BY requested_at, id
+                    FOR UPDATE SKIP LOCKED
+                    LIMIT 1
+                )
+                UPDATE fieldclimate.sync_requests AS request
+                SET status = 'processing',
+                    started_at = now(),
+                    finished_at = NULL,
+                    error_summary = NULL
+                FROM candidate
+                WHERE request.id = candidate.id
+                RETURNING request.id
+                """
+            )
+            row = cursor.fetchone()
+            return row[0] if row else None
+
+
+def complete_sync_request(
+    request_id,
+    status: str,
+    sync_run_id=None,
+    error_summary: str | None = None,
+) -> None:
+    if status not in {"succeeded", "partial", "failed"}:
+        raise ValueError(f"Unsupported manual sync request status: {status}")
+
+    with psycopg.connect(config.POSTGRES_DSN) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE fieldclimate.sync_requests
+                SET status = %s,
+                    finished_at = now(),
+                    sync_run_id = %s,
+                    error_summary = %s
+                WHERE id = %s
+                  AND status = 'processing'
+                """,
+                (status, sync_run_id, error_summary[:8000] if error_summary else None, request_id),
+            )
+            if cursor.rowcount != 1:
+                log.warning("Manual sync request %s was not in processing state", request_id)
+
+
+async def process_manual_sync_request(request_id) -> None:
+    log.info("Processing manual synchronization request %s", request_id)
+    try:
+        result = await sync_once()
+        complete_sync_request(
+            request_id,
+            result["status"],
+            sync_run_id=result["run_id"],
+        )
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        log.exception("Manual synchronization request %s failed", request_id)
+        try:
+            complete_sync_request(
+                request_id,
+                "failed",
+                error_summary=f"{type(exc).__name__}: {exc}",
+            )
+        except Exception:
+            log.exception("Could not mark manual synchronization request %s as failed", request_id)
+
+
 def latest_readings_by_group(station_id: str) -> dict[str, datetime]:
     with psycopg.connect(config.POSTGRES_DSN) as connection:
         with connection.cursor() as cursor:
@@ -547,6 +643,7 @@ async def sync_once():
             "Sync completed status=%s stations=%d readings=%d errors=%d",
             status, station_count, reading_count, len(errors),
         )
+        return {"run_id": run_id, "status": status}
     except Exception as exc:
         with psycopg.connect(config.POSTGRES_DSN) as connection:
             with connection.cursor() as cursor:
@@ -562,14 +659,39 @@ async def sync_once():
 
 
 async def main():
+    if not config.POSTGRES_DSN:
+        raise RuntimeError("Set FIELDCLIMATE_POSTGRES to the dedicated FieldClimate PostgreSQL database.")
+
+    reset_stale_sync_requests()
+    loop = asyncio.get_running_loop()
+    next_periodic_sync = loop.time()
+
     while True:
         try:
-            await sync_once()
+            request_id = claim_sync_request()
+            if request_id is not None:
+                await process_manual_sync_request(request_id)
+                continue
+
+            now = loop.time()
+            if now >= next_periodic_sync:
+                try:
+                    await sync_once()
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    log.exception("Scheduled synchronization cycle failed; retrying at the next interval")
+                next_periodic_sync = loop.time() + config.INTERVAL_SECONDS
+                continue
+
+            # Poll the request queue frequently, without changing the scheduled
+            # provider polling cadence.
+            await asyncio.sleep(min(10, max(1, next_periodic_sync - now)))
         except asyncio.CancelledError:
             raise
         except Exception:
-            log.exception("Synchronization cycle failed; retrying after the configured interval")
-        await asyncio.sleep(config.INTERVAL_SECONDS)
+            log.exception("Synchronization worker loop error")
+            await asyncio.sleep(10)
 
 
 if __name__ == "__main__":
