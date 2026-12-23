@@ -98,8 +98,8 @@ jobs:
         env:
           PGPASSWORD: test-password
         run: |
-          count=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select count(*) from information_schema.tables where table_schema='fieldclimate' and table_name in ('schema_migrations','stations','readings','sync_runs','sync_state')")
-          test "$count" = "5"
+          count=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select count(*) from information_schema.tables where table_schema='fieldclimate' and table_name in ('schema_migrations','stations','readings','sync_runs','sync_state','sync_requests')")
+          test "$count" = "6"
           constraint=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select count(*) from pg_constraint where conname='uq_fieldclimate_reading'")
           test "$constraint" = "1"
           version=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select version from fieldclimate.schema_migrations where version='001_initial_schema'")
@@ -130,6 +130,14 @@ jobs:
           test "$default_grants" = "0"
           api_raw_readings=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.readings','raw_data','SELECT')")
           test "$api_raw_readings" = "f"
+          api_sync_insert=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.sync_requests','requested_by','INSERT')")
+          test "$api_sync_insert" = "t"
+          api_sync_read=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_api','fieldclimate.sync_requests','SELECT')")
+          test "$api_sync_read" = "f"
+          worker_sync_select=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_worker','fieldclimate.sync_requests','SELECT')")
+          test "$worker_sync_select" = "t"
+          worker_sync_update=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_worker','fieldclimate.sync_requests','UPDATE')")
+          test "$worker_sync_update" = "t"
           echo "Schema, uniqueness, migrations and runtime role checks passed."
       - name: Seed source database and create custom-format backup
         env:
