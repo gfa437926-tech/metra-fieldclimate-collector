@@ -36,6 +36,9 @@ GRANT SELECT (
 -- The API can enqueue a request but cannot read or modify the queue.
 GRANT INSERT (requested_by) ON fieldclimate.sync_requests TO fieldclimate_api;
 
+-- The worker is the only runtime principal allowed to inspect/claim requests.
+GRANT SELECT, UPDATE ON fieldclimate.sync_requests TO fieldclimate_worker;
+
 -- The worker can mutate operational data, but cannot delete, create objects,
 -- or read/write the schema migration ledger.
 GRANT SELECT, INSERT, UPDATE ON
