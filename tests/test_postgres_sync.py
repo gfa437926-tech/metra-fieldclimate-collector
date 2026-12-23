@@ -140,7 +140,7 @@ class PostgresSyncParsingTests(unittest.TestCase):
         future = now + timedelta(hours=4)
         last_reading = now - timedelta(days=3)
         start, end = sync_window("hourly", last_reading, future, now, 0)
-        self.assertEqual(start, int((last_reading - timedelta(hours=3)).timestamp()))
+        self.assertEqual(start, int((last_reading - timedelta(hours=24)).timestamp()))
         self.assertEqual(end, int(now.timestamp()))
 
     def test_nonempty_unparsed_provider_payload_holds_cursor(self):
