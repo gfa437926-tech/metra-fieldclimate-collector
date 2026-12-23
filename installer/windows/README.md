@@ -39,7 +39,7 @@ The installer requires internet access only when no existing PostgreSQL service 
 
 ## Backup and restore\n\n- The Start Menu includes a PostgreSQL custom-format backup shortcut. It uses the schema-owner login and prompts for an output file.\n- The restore shortcut validates a selected backup, creates a new uniquely named verification database, restores into it, applies the runtime grants, and tests a read through the API role. It never drops or overwrites the live `fieldclimate_local` database.\n- A partially restored verification database is intentionally left in place for inspection rather than being automatically deleted.\n\n## Uninstall behavior
 
-Uninstall removes the FieldClimate scheduled tasks and encrypted app configuration/logs. It deliberately preserves the PostgreSQL service and `fieldclimate_local` database to prevent accidental deletion of collected observations. PostgreSQL itself is not automatically uninstalled.
+Uninstall removes the FieldClimate scheduled tasks, API/worker DPAPI runtime configurations (including OAuth credentials), and logs. It deliberately preserves the PostgreSQL service, `fieldclimate_local` database, and the DPAPI-protected installer database credentials. The retained installer credential file contains PostgreSQL administration and application-role credentials only; it allows a later reinstall to reconnect to the preserved data without resetting database passwords. It contains no FieldClimate OAuth credentials. PostgreSQL itself is not automatically uninstalled.
 
 ## Remaining verification
 
