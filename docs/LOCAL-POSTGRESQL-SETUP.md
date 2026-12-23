@@ -22,7 +22,8 @@ No Supabase, SQLite, Docker, or Render dependency is part of the target deployme
 5. Register the .NET API and synchronization worker as per-user Windows logon tasks, with restart behavior and structured logs.
 6. Start the Flutter desktop app and verify the local API health endpoint.
 7. Provide a first-run screen for FieldClimate OAuth client credentials. Keep credentials server-side.
-8. Run initial station discovery and synchronization, then use a configurable schedule with retry/backoff and idempotent upserts.
+8. Run initial station discovery and synchronization, then use a configurable two-hour default schedule with retry/backoff, per-station incremental cursors, and idempotent upserts. The default makes 24 hourly/daily data requests per device per day before retries, providing headroom under the basic published API quota; confirm the actual subscription tier before increasing the frequency.
+9. Read each station's `timezone_offset` from the documented station detail endpoint, cache it for seven days, offset API query windows as required, and normalize local timestamps to UTC before PostgreSQL storage.
 
 If the detected PostgreSQL instance cannot safely host the dedicated database, stop and show a diagnostic rather than changing other database settings.
 
@@ -48,6 +49,8 @@ The initial schema is `database/postgresql/001_initial_schema.sql`. Apply it onl
 - The PostgreSQL service is healthy and the dedicated database can be addressed independently.
 - Migration version is recorded and repeatable.
 - OAuth credentials are absent from client bundles and logs.
+- Station-local timestamps are normalized to UTC using the provider's station timezone offset; the offset and verification time are retained in private station metadata.
+- Repeated syncs use per-station/per-group request cursors with short overlap windows, rather than repeatedly downloading the entire initial lookback period.
 - A manual sync records its outcome in `fieldclimate.sync_runs`.
 - Repeated syncs do not duplicate readings.
 - The API returns station and reading data from PostgreSQL.
