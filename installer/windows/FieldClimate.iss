@@ -1,0 +1,63 @@
+#define AppName "FieldClimate"
+#define AppVersion "0.1.0"
+#define AppPublisher "FieldClimate"
+#define AppExeName "fieldclimate_app.exe"
+
+[Setup]
+AppId={{B45B3C19-2F6B-4C5D-8A51-3D2D6B6B57D4}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppPublisher={#AppPublisher}
+DefaultDirName={autopf}\FieldClimate
+DefaultGroupName={#AppName}
+UninstallDisplayIcon={app}\desktop\{#AppExeName}
+OutputDir=..\..\dist
+OutputBaseFilename=FieldClimate-Setup-{#AppVersion}-x64
+ArchitecturesAllowed=x64
+ArchitecturesInstallIn64BitMode=x64
+PrivilegesRequired=admin
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+DisableProgramGroupPage=yes
+CloseApplications=yes
+RestartApplications=no
+
+[Languages]
+Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "إنشاء اختصار على سطح المكتب"; GroupDescription: "اختصارات:"; Flags: checkedonce
+
+[Files]
+Source: "..\..\payload\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+
+[Icons]
+Name: "{autoprograms}\FieldClimate"; Filename: "{app}\desktop\{#AppExeName}"; WorkingDir: "{app}\desktop"
+Name: "{autodesktop}\FieldClimate"; Filename: "{app}\desktop\{#AppExeName}"; WorkingDir: "{app}\desktop"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\desktop\{#AppExeName}"; Description: "تشغيل FieldClimate"; Flags: postinstall nowait skipifsilent
+
+[UninstallRun]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\Uninstall-FieldClimate.ps1"""; Flags: runhidden waituntilterminated
+
+[Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+  ScriptPath: String;
+  PowerShellPath: String;
+  Parameters: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    ScriptPath := ExpandConstant('{app}\installer\Initialize-FieldClimate.ps1');
+    PowerShellPath := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+    Parameters := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '"';
+    if not Exec(PowerShellPath, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      RaiseException('تعذر تشغيل معالج إعداد FieldClimate.');
+    if ResultCode <> 0 then
+      RaiseException('لم يكتمل إعداد FieldClimate. لم يتم تشغيل التطبيق.');
+  end;
+end;
