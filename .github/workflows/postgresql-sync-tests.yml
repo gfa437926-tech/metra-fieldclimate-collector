@@ -77,6 +77,18 @@ jobs:
           PGPASSWORD: owner-test-password
         run: |
           psql -h 127.0.0.1 -U fieldclimate_app -d fieldclimate_local -v ON_ERROR_STOP=1 -f database/postgresql/001_initial_schema.sql
+      - name: Simulate stale excess grants from an earlier installation
+        env:
+          PGPASSWORD: test-password
+        run: |
+          psql -h 127.0.0.1 -U postgres -d fieldclimate_local -v ON_ERROR_STOP=1 <<'SQL'
+          GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA fieldclimate TO fieldclimate_api, fieldclimate_worker;
+          GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA fieldclimate TO fieldclimate_api, fieldclimate_worker;
+          GRANT CREATE ON SCHEMA fieldclimate TO fieldclimate_api, fieldclimate_worker;
+          GRANT CREATE ON DATABASE fieldclimate_local TO fieldclimate_api, fieldclimate_worker;
+          ALTER DEFAULT PRIVILEGES FOR ROLE fieldclimate_app IN SCHEMA fieldclimate
+              GRANT ALL ON TABLES TO fieldclimate_api, fieldclimate_worker;
+          SQL
       - name: Apply runtime least-privilege grants
         env:
           PGPASSWORD: test-password
@@ -110,6 +122,12 @@ jobs:
           test "$api_superuser" = "f"
           worker_delete=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_worker','fieldclimate.readings','DELETE')")
           test "$worker_delete" = "f"
+          worker_schema_create=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_schema_privilege('fieldclimate_worker','fieldclimate','CREATE')")
+          test "$worker_schema_create" = "f"
+          worker_db_create=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_database_privilege('fieldclimate_worker','fieldclimate_local','CREATE')")
+          test "$worker_db_create" = "f"
+          api_sequence=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_sequence_privilege('fieldclimate_api','fieldclimate.sync_runs_id_seq','USAGE')")
+          test "$api_sequence" = "f"
           api_raw_readings=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.readings','raw_data','SELECT')")
           test "$api_raw_readings" = "f"
           echo "Schema, uniqueness, migrations and runtime role checks passed."
