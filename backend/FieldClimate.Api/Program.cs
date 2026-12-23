@@ -16,8 +16,17 @@ if (string.IsNullOrWhiteSpace(connectionString))
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
 await using var dataSource = dataSourceBuilder.Build();
 
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? ["http://localhost:5000", "http://127.0.0.1:5000", "http://localhost:8080", "http://127.0.0.1:8080"];
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("LocalFlutter", policy =>
+        policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod());
+});
+
 builder.WebHost.UseUrls(builder.Configuration["Urls"] ?? "http://127.0.0.1:5187");
 var app = builder.Build();
+app.UseCors("LocalFlutter");
 
 app.MapGet("/api/v1/health", async (CancellationToken cancellationToken) =>
 {
@@ -165,7 +174,6 @@ app.MapGet("/api/v1/sync/runs", async (
             status = reader.GetString(3),
             stationsSeen = reader.GetInt32(4),
             readingsUpserted = reader.GetInt32(5),
-            errorSummary = reader.IsDBNull(6) ? null : reader.GetString(6)
         });
     }
 
