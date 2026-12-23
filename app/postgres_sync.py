@@ -31,7 +31,14 @@ def as_list(payload: Any) -> list:
 def first_value(item: dict, *keys):
     for key in keys:
         value = item.get(key)
-        if value not in (None, ""):
+        if value is not None and value != "":
+            return value
+    return None
+
+
+def first_present(*values):
+    for value in values:
+        if value is not None and value != "":
             return value
     return None
 
@@ -58,8 +65,14 @@ def station_payload(item: dict) -> dict:
     geo = position.get("geo") or {}
     geo = geo if isinstance(geo, dict) else {}
     point = geo.get("coordinates") or []
-    longitude = first_value(coordinates, "longitude", "lon", "lng") or first_value(item, "longitude", "lon", "lng")
-    latitude = first_value(coordinates, "latitude", "lat") or first_value(item, "latitude", "lat")
+    longitude = first_present(
+        first_value(coordinates, "longitude", "lon", "lng"),
+        first_value(item, "longitude", "lon", "lng"),
+    )
+    latitude = first_present(
+        first_value(coordinates, "latitude", "lat"),
+        first_value(item, "latitude", "lat"),
+    )
     if isinstance(point, list) and len(point) >= 2:
         longitude = longitude if longitude is not None else point[0]
         latitude = latitude if latitude is not None else point[1]
@@ -69,7 +82,11 @@ def station_payload(item: dict) -> dict:
         "station_name": custom_name or first_value(item, "custom_name", "station_name", "description") or original_name,
         "latitude": latitude,
         "longitude": longitude,
-        "altitude_m": first_value(coordinates, "altitude", "altitude_m") or first_value(item, "altitude", "altitude_m") or position.get("altitude"),
+        "altitude_m": first_present(
+            first_value(coordinates, "altitude", "altitude_m"),
+            first_value(item, "altitude", "altitude_m"),
+            position.get("altitude"),
+        ),
         "metadata": Jsonb(item),
         "last_synced_at": datetime.now(timezone.utc),
     }
@@ -229,7 +246,12 @@ async def sync_once():
 
 async def main():
     while True:
-        await sync_once()
+        try:
+            await sync_once()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Synchronization cycle failed; retrying after the configured interval")
         await asyncio.sleep(config.INTERVAL_SECONDS)
 
 
