@@ -30,8 +30,9 @@ If the detected PostgreSQL instance cannot safely host the dedicated database, s
 
 - Never ship FieldClimate client secrets, database passwords, or administrator credentials in Flutter code, web assets, APKs, logs, or Git.
 - Bind the local API to loopback by default. Android LAN access is opt-in and must require authenticated access and explicit network configuration.
-- Use a dedicated local application login. The current build shares that login between the API and worker; splitting read-only API and write-capable worker roles is a remaining security-hardening task.
+- Use three dedicated logins: `fieldclimate_app` owns the schema and is reserved for migrations; `fieldclimate_api` has column-level SELECT rights only; `fieldclimate_worker` has SELECT/INSERT/UPDATE rights required for synchronization.
 - The bootstrap pins EDB PostgreSQL 18.7-4 for automatic installation and verifies the executable's SHA-256 and Authenticode signature before running it. This is not a substitute for ongoing patch/version review.
+- API access is restricted to an explicit column allowlist. Raw station metadata, raw provider payloads, and synchronization error summaries are not granted to the API role.
 - Keep raw provider payloads private; expose normalized authorized fields only.
 - Protect generated secrets using Windows DPAPI or an equivalent OS credential store.
 - Provide backup/restore for the dedicated database without exporting secrets in plain text.
