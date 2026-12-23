@@ -376,11 +376,22 @@ def sync_window(
 ) -> tuple[int, int]:
     overlap = timedelta(hours=3) if group == "hourly" else timedelta(hours=48)
     references = []
-    for timestamp in (last_recorded_at, last_requested_end_utc):
-        if timestamp is not None:
-            if timestamp.tzinfo is None:
-                timestamp = timestamp.replace(tzinfo=timezone.utc)
-            references.append(timestamp.astimezone(timezone.utc))
+    if last_recorded_at is not None:
+        if last_recorded_at.tzinfo is None:
+            last_recorded_at = last_recorded_at.replace(tzinfo=timezone.utc)
+        last_recorded_at = last_recorded_at.astimezone(timezone.utc)
+        if last_recorded_at > now_utc + timedelta(minutes=30):
+            # Rows written by older worker versions may contain station-local
+            # epochs incorrectly interpreted as UTC, appearing in the future.
+            log.warning("Ignoring future legacy reading timestamp %s during cursor calculation", last_recorded_at)
+            last_recorded_at = None
+        else:
+            references.append(last_recorded_at)
+
+    if last_requested_end_utc is not None:
+        if last_requested_end_utc.tzinfo is None:
+            last_requested_end_utc = last_requested_end_utc.replace(tzinfo=timezone.utc)
+        references.append(last_requested_end_utc.astimezone(timezone.utc))
 
     if references:
         start_utc = max(references) - overlap
