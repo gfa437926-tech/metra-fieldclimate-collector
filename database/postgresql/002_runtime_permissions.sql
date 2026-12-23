@@ -1,15 +1,24 @@
 -- Runtime least-privilege grants for the standalone FieldClimate application.
--- Run after the owner role, API role, and worker role have been created.
+-- Reapplying this migration removes previously granted excess privileges.
+-- Run after fieldclimate_app, fieldclimate_api, and fieldclimate_worker exist.
 BEGIN;
 
-REVOKE CONNECT ON DATABASE fieldclimate_local FROM PUBLIC;
-GRANT CONNECT ON DATABASE fieldclimate_local TO fieldclimate_app, fieldclimate_api, fieldclimate_worker;
+REVOKE ALL PRIVILEGES ON DATABASE fieldclimate_local
+    FROM PUBLIC, fieldclimate_api, fieldclimate_worker;
+GRANT CONNECT ON DATABASE fieldclimate_local
+    TO fieldclimate_app, fieldclimate_api, fieldclimate_worker;
 
-REVOKE ALL ON SCHEMA fieldclimate FROM PUBLIC;
-GRANT USAGE ON SCHEMA fieldclimate TO fieldclimate_api, fieldclimate_worker;
+REVOKE ALL PRIVILEGES ON SCHEMA fieldclimate
+    FROM PUBLIC, fieldclimate_api, fieldclimate_worker;
+GRANT USAGE ON SCHEMA fieldclimate
+    TO fieldclimate_api, fieldclimate_worker;
 
-REVOKE ALL ON ALL TABLES IN SCHEMA fieldclimate FROM PUBLIC;
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA fieldclimate
+    FROM PUBLIC, fieldclimate_api, fieldclimate_worker;
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA fieldclimate
+    FROM PUBLIC, fieldclimate_api, fieldclimate_worker;
 
+-- The API may read only explicitly approved columns.
 GRANT SELECT (
     station_id, station_name, latitude, longitude, altitude_m,
     first_seen_at, last_synced_at
@@ -24,6 +33,8 @@ GRANT SELECT (
     id, started_at, finished_at, status, stations_seen, readings_upserted
 ) ON fieldclimate.sync_runs TO fieldclimate_api;
 
+-- The worker can mutate operational data, but cannot delete, create objects,
+-- or read/write the schema migration ledger.
 GRANT SELECT, INSERT, UPDATE ON
     fieldclimate.stations,
     fieldclimate.readings,
@@ -31,9 +42,11 @@ GRANT SELECT, INSERT, UPDATE ON
     fieldclimate.sync_state
 TO fieldclimate_worker;
 
+-- Future tables receive no runtime privileges by default.
+-- A reviewed migration must grant the exact columns/tables required.
 ALTER DEFAULT PRIVILEGES FOR ROLE fieldclimate_app IN SCHEMA fieldclimate
-    REVOKE ALL ON TABLES FROM PUBLIC;
--- Future tables receive no runtime grants by default. Add only the permissions
--- required by each reviewed migration; schema_migrations remains owner-only.
+    REVOKE ALL ON TABLES FROM PUBLIC, fieldclimate_api, fieldclimate_worker;
+ALTER DEFAULT PRIVILEGES FOR ROLE fieldclimate_app IN SCHEMA fieldclimate
+    REVOKE ALL ON SEQUENCES FROM PUBLIC, fieldclimate_api, fieldclimate_worker;
 
 COMMIT;
