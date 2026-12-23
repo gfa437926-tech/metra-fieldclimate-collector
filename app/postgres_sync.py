@@ -349,6 +349,21 @@ def reset_stale_sync_requests() -> None:
                 log.warning("Requeued %d stale manual sync request(s)", cursor.rowcount)
 
 
+def touch_sync_request(request_id) -> bool:
+    """Renew the processing lease while a long manual synchronization is active."""
+    with psycopg.connect(config.POSTGRES_DSN) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE fieldclimate.sync_requests
+                SET started_at = now()
+                WHERE id = %s AND status = 'processing'
+                """,
+                (request_id,),
+            )
+            return cursor.rowcount == 1
+
+
 def claim_sync_request():
     """Atomically claim one queued request; concurrent workers skip locked rows."""
     with psycopg.connect(config.POSTGRES_DSN) as connection:
@@ -404,8 +419,29 @@ def complete_sync_request(
                 log.warning("Manual sync request %s was not in processing state", request_id)
 
 
+async def _manual_request_heartbeat(request_id) -> None:
+    """Renew the lease every two minutes while the manual sync is still running."""
+    while True:
+        await asyncio.sleep(120)
+        try:
+            renewed = await asyncio.to_thread(touch_sync_request, request_id)
+            if not renewed:
+                log.warning(
+                    "Manual sync request %s no longer owns a processing lease",
+                    request_id,
+                )
+                return
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # A transient DB failure should not abort a running sync. The next
+            # heartbeat retries; stale-lease recovery remains the crash fallback.
+            log.exception("Could not renew manual sync request lease %s", request_id)
+
+
 async def process_manual_sync_request(request_id) -> None:
     log.info("Processing manual synchronization request %s", request_id)
+    heartbeat_task = asyncio.create_task(_manual_request_heartbeat(request_id))
     try:
         result = await sync_once()
         complete_sync_request(
@@ -425,6 +461,12 @@ async def process_manual_sync_request(request_id) -> None:
             )
         except Exception:
             log.exception("Could not mark manual synchronization request %s as failed", request_id)
+    finally:
+        heartbeat_task.cancel()
+        try:
+            await heartbeat_task
+        except asyncio.CancelledError:
+            pass
 
 
 def latest_readings_by_group(station_id: str) -> dict[str, datetime]:
