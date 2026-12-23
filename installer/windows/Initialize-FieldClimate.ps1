@@ -344,13 +344,27 @@ try {
     $databasePresent = (($databaseExists -join "").Trim() -eq "1")
     $databaseState = "missing"
     if ($databasePresent) {
-        $databaseStateResult = Invoke-Psql $psqlPath "fieldclimate_local" $PostgresAdmin $adminPassword @(
+        $migrationTableResult = Invoke-Psql $psqlPath "fieldclimate_local" $PostgresAdmin $adminPassword @(
             "-t", "-A", "-c",
-            "select case when exists (select 1 from fieldclimate.schema_migrations where version='001_initial_schema') and to_regclass('fieldclimate.stations') is not null and to_regclass('fieldclimate.readings') is not null and to_regclass('fieldclimate.sync_runs') is not null and to_regclass('fieldclimate.sync_state') is not null then 'managed' when to_regnamespace('fieldclimate') is not null then 'occupied' when exists (select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname not in ('pg_catalog','information_schema') and c.relkind in ('r','p','v','m','S') and c.relname not like 'pg_%') then 'occupied' else 'empty' end"
+            "select coalesce(to_regclass('fieldclimate.schema_migrations')::text, '')"
         )
+        $migrationTableExists = -not [string]::IsNullOrWhiteSpace(($migrationTableResult -join "").Trim())
+
+        if ($migrationTableExists) {
+            $databaseStateResult = Invoke-Psql $psqlPath "fieldclimate_local" $PostgresAdmin $adminPassword @(
+                "-t", "-A", "-c",
+                "select case when exists (select 1 from fieldclimate.schema_migrations where version='001_initial_schema') and to_regclass('fieldclimate.stations') is not null and to_regclass('fieldclimate.readings') is not null and to_regclass('fieldclimate.sync_runs') is not null and to_regclass('fieldclimate.sync_state') is not null and to_regclass('fieldclimate.sync_requests') is not null then 'managed' else 'occupied' end"
+            )
+        } else {
+            $databaseStateResult = Invoke-Psql $psqlPath "fieldclimate_local" $PostgresAdmin $adminPassword @(
+                "-t", "-A", "-c",
+                "select case when to_regnamespace('fieldclimate') is not null or exists (select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname not in ('pg_catalog','information_schema','pg_toast') and c.relkind in ('r','p','v','m','S','f') and c.relname not like 'pg_%') then 'occupied' else 'empty' end"
+            )
+        }
+
         $databaseState = (($databaseStateResult -join "").Trim())
         if ($databaseState -eq "occupied") {
-            throw "قاعدة fieldclimate_local موجودة وتحتوي على جداول غير معروفة. لن يتم تغيير ملكيتها أو صلاحياتها تلقائياً."
+            throw "قاعدة fieldclimate_local موجودة وتحتوي على مخطط أو جداول غير معروفة أو ناقصة. لن يتم تغيير ملكيتها أو صلاحياتها تلقائياً."
         }
         if ($databaseState -eq "managed" -and -not $existingInstallerCredentials) {
             throw "قاعدة FieldClimate موجودة، لكن ملف بيانات اعتماد التثبيت غير متاح. أوقفنا التعديل لحماية البيانات؛ يلزم استعادة بيانات اعتماد التثبيت أو مراجعتها."
