@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -26,6 +28,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<Map<String, dynamic>> _runs = [];
   Station? _selected;
   String _group = 'hourly';
+  String? _selectedSensorKey;
   bool _busy = false;
   bool _online = false;
   String? _error;
@@ -110,6 +113,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (!mounted) return;
       setState(() {
         _readings = readings;
+        final labels = _sensorLabels(readings);
+        if (_selectedSensorKey == null || !labels.containsKey(_selectedSensorKey)) {
+          _selectedSensorKey = labels.isEmpty ? null : labels.keys.first;
+        }
         _busy = false;
         _error = null;
       });
@@ -167,6 +174,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               _stationPicker(),
               const SizedBox(height: 12),
               _readingControls(),
+              const SizedBox(height: 12),
+              _chartSection(),
               const SizedBox(height: 12),
               _readingsList(),
               const SizedBox(height: 16),
@@ -301,6 +310,157 @@ class _DashboardScreenState extends State<DashboardScreen> {
         },
       );
 
+  Map<String, String> _sensorLabels([List<Reading>? source]) {
+    final result = <String, String>{};
+    for (final reading in source ?? _readings) {
+      for (final entry in reading.measurements.entries) {
+        final metadata = entry.value is Map
+            ? Map<String, dynamic>.from(entry.value as Map)
+            : <String, dynamic>{};
+        result[entry.key] = metadata['name']?.toString() ?? entry.key;
+      }
+    }
+    final entries = result.entries.toList()
+      ..sort((a, b) => a.value.compareTo(b.value));
+    return Map<String, String>.fromEntries(entries);
+  }
+
+  double? _numericValue(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '');
+  }
+
+  Widget _chartSection() {
+    final sensors = _sensorLabels();
+    if (sensors.isEmpty) return const SizedBox.shrink();
+
+    final sensorKey = sensors.containsKey(_selectedSensorKey)
+        ? _selectedSensorKey!
+        : sensors.keys.first;
+
+    final points = <_ObservationPoint>[];
+    String unit = '';
+    for (final reading in _readings) {
+      final raw = reading.measurements[sensorKey];
+      if (raw is! Map) continue;
+      final metadata = Map<String, dynamic>.from(raw);
+      unit = metadata['unit']?.toString() ?? unit;
+      final values = metadata['values'] is Map
+          ? Map<String, dynamic>.from(metadata['values'] as Map)
+          : <String, dynamic>{};
+      final value = _numericValue(
+        values['avg'] ??
+            values['last'] ??
+            values['sum'] ??
+            values['result'] ??
+            values['value'],
+      );
+      if (value != null) {
+        points.add(_ObservationPoint(reading.recordedAt, value));
+      }
+    }
+    points.sort((a, b) => a.time.compareTo(b.time));
+
+    if (points.isEmpty) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('المخطط الزمني', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: sensorKey,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'الحساس',
+                  border: OutlineInputBorder(),
+                ),
+                items: sensors.entries
+                    .map((entry) => DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(entry.value, overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: (value) => setState(() => _selectedSensorKey = value),
+              ),
+              const SizedBox(height: 10),
+              const Text('لا توجد قيم رقمية قابلة للرسم لهذا الحساس في الفترة المحددة.'),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final values = points.map((point) => point.value).toList();
+    final minValue = values.reduce(math.min);
+    final maxValue = values.reduce(math.max);
+    final color = Theme.of(context).colorScheme.primary;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('المخطط الزمني للقياسات', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: sensorKey,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'الحساس',
+                border: OutlineInputBorder(),
+              ),
+              items: sensors.entries
+                  .map((entry) => DropdownMenuItem(
+                        value: entry.key,
+                        child: Text(entry.value, overflow: TextOverflow.ellipsis),
+                      ))
+                  .toList(),
+              onChanged: (value) => setState(() => _selectedSensorKey = value),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('الأدنى: ${minValue.toStringAsFixed(2)} $unit',
+                    style: Theme.of(context).textTheme.bodySmall),
+                Text('الأعلى: ${maxValue.toStringAsFixed(2)} $unit',
+                    style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 190,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _ObservationChartPainter(
+                  values: values,
+                  lineColor: color,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(_date(points.first.time), style: Theme.of(context).textTheme.bodySmall),
+                Text(_date(points.last.time), style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'عدد النقاط المعروضة: ${points.length} — القيم من القراءات ${_group == 'hourly' ? 'الساعية' : 'اليومية'}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _readingsList() {
     if (_busy && _readings.isEmpty) {
       return const Padding(
@@ -397,6 +557,99 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _urlController.text = value;
     await _connect();
   }
+}
+
+
+class _ObservationPoint {
+  const _ObservationPoint(this.time, this.value);
+
+  final DateTime time;
+  final double value;
+}
+
+class _ObservationChartPainter extends CustomPainter {
+  const _ObservationChartPainter({
+    required this.values,
+    required this.lineColor,
+  });
+
+  final List<double> values;
+  final Color lineColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.isEmpty || size.width < 40 || size.height < 40) return;
+
+    const left = 34.0;
+    const right = 10.0;
+    const top = 12.0;
+    const bottom = 12.0;
+    final chartWidth = size.width - left - right;
+    final chartHeight = size.height - top - bottom;
+    if (chartWidth <= 0 || chartHeight <= 0) return;
+
+    final minValue = values.reduce(math.min);
+    final maxValue = values.reduce(math.max);
+    final range = maxValue - minValue;
+    final safeRange = range.abs() < 0.000001 ? 1.0 : range;
+
+    final gridPaint = Paint()
+      ..color = const Color(0xffdfe8e6)
+      ..strokeWidth = 1;
+    final axisPaint = Paint()
+      ..color = const Color(0xff8da39e)
+      ..strokeWidth = 1.2;
+    final linePaint = Paint()
+      ..color = lineColor
+      ..strokeWidth = 2.6
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final pointPaint = Paint()
+      ..color = lineColor
+      ..style = PaintingStyle.fill;
+
+    for (var index = 0; index <= 4; index++) {
+      final y = top + chartHeight * index / 4;
+      canvas.drawLine(Offset(left, y), Offset(size.width - right, y), gridPaint);
+    }
+    canvas.drawLine(
+      Offset(left, top),
+      Offset(left, size.height - bottom),
+      axisPaint,
+    );
+    canvas.drawLine(
+      Offset(left, size.height - bottom),
+      Offset(size.width - right, size.height - bottom),
+      axisPaint,
+    );
+
+    final path = Path();
+    final points = <Offset>[];
+    for (var index = 0; index < values.length; index++) {
+      final x = values.length == 1
+          ? left + chartWidth / 2
+          : left + chartWidth * index / (values.length - 1);
+      final normalized = (values[index] - minValue) / safeRange;
+      final y = top + chartHeight * (1 - normalized);
+      final point = Offset(x, y);
+      points.add(point);
+      if (index == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+
+    canvas.drawPath(path, linePaint);
+    for (final point in points) {
+      canvas.drawCircle(point, 3.2, pointPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ObservationChartPainter oldDelegate) =>
+      oldDelegate.values != values || oldDelegate.lineColor != lineColor;
 }
 
 class _EmptyState extends StatelessWidget {
