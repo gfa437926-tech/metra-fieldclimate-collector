@@ -36,7 +36,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      FIELDCLIMATE_POSTGRES: "Host=127.0.0.1;Port=5432;Database=fieldclimate_local;Username=postgres;Password=test-password"
+      FIELDCLIMATE_POSTGRES: "Host=127.0.0.1;Port=5432;Database=fieldclimate_local;Username=fieldclimate_api;Password=api-test-password"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -46,14 +46,35 @@ jobs:
         run: dotnet restore backend/FieldClimate.Api/FieldClimate.Api.csproj
       - name: Build
         run: dotnet build backend/FieldClimate.Api/FieldClimate.Api.csproj --configuration Release --no-restore
-      - name: Apply schema and seed integration data
-        env:
-          PGPASSWORD: test-password
+      - name: Install PostgreSQL client tools
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-          psql -h 127.0.0.1 -U postgres -d fieldclimate_local -v ON_ERROR_STOP=1 -f database/postgresql/001_initial_schema.sql
+      - name: Create roles and transfer database ownership
+        env:
+          PGPASSWORD: test-password
+        run: |
           psql -h 127.0.0.1 -U postgres -d fieldclimate_local -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE fieldclimate_app LOGIN PASSWORD 'owner-test-password';
+          CREATE ROLE fieldclimate_api LOGIN PASSWORD 'api-test-password';
+          CREATE ROLE fieldclimate_worker LOGIN PASSWORD 'worker-test-password';
+          ALTER DATABASE fieldclimate_local OWNER TO fieldclimate_app;
+          SQL
+      - name: Apply initial schema as owner
+        env:
+          PGPASSWORD: owner-test-password
+        run: |
+          psql -h 127.0.0.1 -U fieldclimate_app -d fieldclimate_local -v ON_ERROR_STOP=1 -f database/postgresql/001_initial_schema.sql
+      - name: Apply least-privilege grants
+        env:
+          PGPASSWORD: test-password
+        run: |
+          psql -h 127.0.0.1 -U postgres -d fieldclimate_local -v ON_ERROR_STOP=1 -f database/postgresql/002_runtime_permissions.sql
+      - name: Seed observations using worker role
+        env:
+          PGPASSWORD: worker-test-password
+        run: |
+          psql -h 127.0.0.1 -U fieldclimate_worker -d fieldclimate_local -v ON_ERROR_STOP=1 <<'SQL'
           insert into fieldclimate.stations(station_id, station_name, latitude, longitude)
           values ('ci-station-001', 'CI Test Station', 34.5, 36.3);
           insert into fieldclimate.readings(station_id, station_name, recorded_at, group_name, measurements)
@@ -62,7 +83,13 @@ jobs:
           insert into fieldclimate.sync_runs(status, stations_seen, readings_upserted)
           values ('succeeded', 1, 1);
           SQL
-      - name: Start API
+      - name: Verify API cannot read private station metadata
+        env:
+          PGPASSWORD: test-password
+        run: |
+          result=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.stations','metadata','SELECT')")
+          test "$result" = "f"
+      - name: Start API as read-only role
         run: |
           dotnet backend/FieldClimate.Api/bin/Release/net10.0/FieldClimate.Api.dll > /tmp/fieldclimate-api.log 2>&1 &
           echo $! > /tmp/fieldclimate-api.pid
@@ -97,7 +124,7 @@ jobs:
           runs = json.load(urlopen(base + "/api/v1/sync/runs?limit=10"))
           assert len(runs["items"]) == 1, runs
           assert runs["items"][0]["status"] == "succeeded", runs
-          print("API integration checks passed.")
+          print("Read-only API integration checks passed.")
           PY
       - name: Show API log on failure
         if: failure()
