@@ -33,6 +33,9 @@ GRANT SELECT (
     id, started_at, finished_at, status, stations_seen, readings_upserted
 ) ON fieldclimate.sync_runs TO fieldclimate_api;
 
+-- The API can enqueue a request but cannot read or modify the queue.
+GRANT INSERT (requested_by) ON fieldclimate.sync_requests TO fieldclimate_api;
+
 -- The worker can mutate operational data, but cannot delete, create objects,
 -- or read/write the schema migration ledger.
 GRANT SELECT, INSERT, UPDATE ON
@@ -41,6 +44,8 @@ GRANT SELECT, INSERT, UPDATE ON
     fieldclimate.sync_runs,
     fieldclimate.sync_state
 TO fieldclimate_worker;
+
+GRANT SELECT, UPDATE ON fieldclimate.sync_requests TO fieldclimate_worker;
 
 -- Future tables receive no runtime privileges by default.
 -- A reviewed migration must grant the exact columns/tables required.
