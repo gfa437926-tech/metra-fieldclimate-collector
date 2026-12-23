@@ -28,6 +28,13 @@ builder.WebHost.UseUrls(builder.Configuration["Urls"] ?? "http://127.0.0.1:5187"
 var app = builder.Build();
 app.UseCors("LocalFlutter");
 
+var webRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+if (Directory.Exists(webRoot))
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
+
 app.MapGet("/api/v1/health", async (CancellationToken cancellationToken) =>
 {
     await using var command = dataSource.CreateCommand(
@@ -179,5 +186,10 @@ app.MapGet("/api/v1/sync/runs", async (
 
     return Results.Ok(new { items });
 });
+
+if (Directory.Exists(webRoot))
+{
+    app.MapFallbackToFile("index.html");
+}
 
 app.Run();
