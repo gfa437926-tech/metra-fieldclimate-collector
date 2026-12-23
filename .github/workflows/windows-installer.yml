@@ -82,7 +82,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path payload/desktop, payload/worker, payload/database/postgresql, payload/installer | Out-Null
           Copy-Item client/build/windows/x64/runner/Release/* payload/desktop -Recurse -Force
           Copy-Item dist/fieldclimate-sync-worker.exe payload/worker/ -Force
-          Copy-Item database/postgresql/001_initial_schema.sql payload/database/postgresql/ -Force
+          Copy-Item database/postgresql/*.sql payload/database/postgresql/ -Force
           Copy-Item installer/windows/*.ps1 payload/installer/ -Force
           Get-ChildItem payload -Recurse | Select-Object FullName
 
