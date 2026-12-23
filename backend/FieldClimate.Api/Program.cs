@@ -151,7 +151,7 @@ app.MapGet("/api/v1/sync/runs", async (
     var take = Math.Clamp(limit ?? 20, 1, 100);
     const string sql = """
         select id, started_at, finished_at, status, stations_seen,
-               readings_upserted, error_summary
+               readings_upserted
         from fieldclimate.sync_runs
         order by started_at desc
         limit @take;
