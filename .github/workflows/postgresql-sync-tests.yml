@@ -14,6 +14,8 @@ on:
     paths:
       - "app/**"
       - "tests/**"
+      - "database/postgresql/**"
+      - "requirements.txt"
       - "requirements-postgresql.txt"
       - ".github/workflows/postgresql-sync-tests.yml"
   workflow_dispatch:
@@ -56,14 +58,31 @@ jobs:
         run: python -m compileall -q app tests
       - name: Run parser and normalization tests
         run: python -m unittest discover -s tests -v
-      - name: Apply PostgreSQL schema
-        env:
-          PGPASSWORD: test-password
+      - name: Install PostgreSQL client tools
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-          psql -h 127.0.0.1 -U postgres -d fieldclimate_local -v ON_ERROR_STOP=1 -f database/postgresql/001_initial_schema.sql
-      - name: Verify PostgreSQL tables and constraints
+      - name: Create isolated owner and runtime roles
+        env:
+          PGPASSWORD: test-password
+        run: |
+          psql -h 127.0.0.1 -U postgres -d fieldclimate_local -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE fieldclimate_app LOGIN PASSWORD 'owner-test-password';
+          CREATE ROLE fieldclimate_api LOGIN PASSWORD 'api-test-password';
+          CREATE ROLE fieldclimate_worker LOGIN PASSWORD 'worker-test-password';
+          ALTER DATABASE fieldclimate_local OWNER TO fieldclimate_app;
+          SQL
+      - name: Apply initial schema as owner
+        env:
+          PGPASSWORD: owner-test-password
+        run: |
+          psql -h 127.0.0.1 -U fieldclimate_app -d fieldclimate_local -v ON_ERROR_STOP=1 -f database/postgresql/001_initial_schema.sql
+      - name: Apply runtime least-privilege grants
+        env:
+          PGPASSWORD: test-password
+        run: |
+          psql -h 127.0.0.1 -U postgres -d fieldclimate_local -v ON_ERROR_STOP=1 -f database/postgresql/002_runtime_permissions.sql
+      - name: Verify PostgreSQL schema, migration and runtime role privileges
         env:
           PGPASSWORD: test-password
         run: |
@@ -73,3 +92,12 @@ jobs:
           test "$constraint" = "1"
           version=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select version from fieldclimate.schema_migrations where version='001_initial_schema'")
           test "$version" = "001_initial_schema"
+          api_station=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.stations','station_id','SELECT')")
+          test "$api_station" = "t"
+          api_raw=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.stations','metadata','SELECT')")
+          test "$api_raw" = "f"
+          api_write=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_api','fieldclimate.stations','INSERT')")
+          test "$api_write" = "f"
+          worker_write=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_worker','fieldclimate.stations','UPDATE')")
+          test "$worker_write" = "t"
+          echo "Schema, uniqueness, migrations and runtime role checks passed."
