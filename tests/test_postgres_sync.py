@@ -7,7 +7,7 @@ os.environ.setdefault("FIELDCLIMATE_CLIENT_SECRET", "unit-test-secret")
 os.environ.setdefault("FIELDCLIMATE_POSTGRES", "postgresql://test:test@127.0.0.1:5432/test")
 
 from app import config
-from app.postgres_sync import (as_list, extract_records, parser_should_hold_cursor, parse_timestamp, parse_timezone_offset, station_payload, sync_window)
+from app.postgres_sync import (as_list, extract_records, parser_should_hold_cursor, parse_timestamp, parse_timezone_offset, split_time_range, station_payload, sync_window)
 
 
 class PostgresSyncParsingTests(unittest.TestCase):
@@ -155,6 +155,28 @@ class PostgresSyncParsingTests(unittest.TestCase):
         self.assertGreaterEqual(config.DATA_ACCESS_DAYS, 1)
         self.assertGreaterEqual(config.LOOKBACK_DAYS, 1)
         self.assertLessEqual(config.LOOKBACK_DAYS, config.DATA_ACCESS_DAYS)
+
+
+    def test_historical_requests_are_split_into_bounded_windows_without_time_gaps(self):
+        start = 1_700_000_000
+        end = start + (150 * 86400)
+        windows = split_time_range(start, end, chunk_days=60)
+
+        self.assertEqual(len(windows), 3)
+        self.assertEqual(windows[0], (start, start + 60 * 86400))
+        self.assertEqual(windows[1][0], windows[0][1])
+        self.assertEqual(windows[1][1], start + 120 * 86400)
+        self.assertEqual(windows[2][0], windows[1][1])
+        self.assertEqual(windows[2][1], end)
+        self.assertTrue(all((right - left) <= 60 * 86400 for left, right in windows))
+
+    def test_zero_length_request_range_still_has_one_safe_window(self):
+        stamp = 1_700_000_000
+        self.assertEqual(split_time_range(stamp, stamp, 60), [(stamp, stamp)])
+
+    def test_reversed_request_range_is_rejected(self):
+        with self.assertRaises(ValueError):
+            split_time_range(100, 99, 60)
 
     def test_extract_records_ignores_invalid_timestamps(self):
         self.assertEqual(extract_records([{"timestamp": "not-a-date"}]), [])
