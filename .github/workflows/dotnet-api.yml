@@ -138,7 +138,7 @@ jobs:
               assert response.status == 202, response.status
 
           try:
-              urlopen(request)
+              urlopen(Request(base + "/api/v1/sync", data=b"", method="POST"))
               raise AssertionError("A second active manual sync request should be rejected.")
           except HTTPError as error:
               assert error.code == 409, error.code
