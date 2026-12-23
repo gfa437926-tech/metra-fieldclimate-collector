@@ -19,5 +19,6 @@ GROUPS = [x.strip() for x in os.getenv("SYNC_GROUPS", "hourly,daily").split(",")
 if not GROUPS or any(group not in {"hourly", "daily"} for group in GROUPS):
     raise RuntimeError("SYNC_GROUPS must contain hourly and/or daily.")
 LOOKBACK_DAYS = max(1, min(int(os.getenv("SYNC_LOOKBACK_DAYS", "30")), 3650))
-INTERVAL_SECONDS = max(60, int(os.getenv("SYNC_INTERVAL_SECONDS", "900")))
+INTERVAL_SECONDS = max(60, int(os.getenv("SYNC_INTERVAL_SECONDS", "7200")))
+TIMEZONE_CACHE_DAYS = max(1, min(int(os.getenv("TIMEZONE_CACHE_DAYS", "7")), 90))
 POSTGRES_DSN = os.getenv("FIELDCLIMATE_POSTGRES", "").strip()
