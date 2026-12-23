@@ -18,6 +18,26 @@ function New-RandomPassword {
     return [Convert]::ToBase64String($bytes).TrimEnd("=").Replace("+", "A").Replace("/", "B")
 }
 
+function Protect-BootstrapPassword([string]$Password) {
+    $dataRoot = Join-Path $env:ProgramData "FieldClimate"
+    New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $acl = New-Object Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($identity, "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule("SYSTEM", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule("BUILTIN\Administrators", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
+    Set-Acl -Path $dataRoot -AclObject $acl
+
+    $secure = ConvertTo-SecureString $Password -AsPlainText -Force
+    try {
+        $protected = ConvertFrom-SecureString $secure
+        Set-Content -Path (Join-Path $dataRoot "postgres-admin.bootstrap.dpapi") -Value $protected -Encoding ASCII
+    } finally {
+        $secure.Dispose()
+    }
+}
+
 function Test-TcpPortAvailable([int]$Port) {
     $listener = $null
     try {
@@ -135,6 +155,7 @@ if ($decision -ne [System.Windows.Forms.DialogResult]::Yes) {
 
 $port = Find-FreePostgresPort $PreferredPort
 $adminPassword = New-RandomPassword
+Protect-BootstrapPassword $adminPassword
 $serviceAccount = "fcpg_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
 $serviceName = "postgresql-x64-18-fc-" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
 $installPrefix = Join-Path $env:ProgramFiles "FieldClimate\PostgreSQL\18"
