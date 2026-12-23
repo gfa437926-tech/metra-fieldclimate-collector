@@ -1,43 +1,27 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-/// Public, read-only FieldClimate browser.
-/// The Supabase anon/publishable key is intended for client apps; never use
-/// the service-role key or FieldClimate OAuth credentials here.
+/// Read-only FieldClimate station readings screen.
+/// OAuth and database credentials are never sent to this client.
 class FieldClimateScreen extends StatefulWidget {
-  const FieldClimateScreen({
-    super.key,
-    required this.supabaseUrl,
-    required this.anonKey,
-  });
-
-  final String supabaseUrl;
-  final String anonKey;
+  const FieldClimateScreen({super.key, required this.apiBaseUrl});
+  final String apiBaseUrl;
 
   @override
   State<FieldClimateScreen> createState() => _FieldClimateScreenState();
 }
 
 class _FieldClimateScreenState extends State<FieldClimateScreen> {
-  List<Map<String, dynamic>> stations = [];
-  List<Map<String, dynamic>> readings = [];
-  String? selectedStation;
-  String group = 'hourly';
-  bool loadingStations = true;
-  bool loadingReadings = false;
-  String? error;
+  List<Map<String, dynamic>> _stations = [];
+  List<Map<String, dynamic>> _readings = [];
+  String? _selectedStation;
+  String _group = 'hourly';
+  bool _loading = true;
+  String? _error;
 
-  Map<String, String> get headers => {
-        'apikey': widget.anonKey,
-        'Authorization': 'Bearer ${widget.anonKey}',
-        'Accept': 'application/json',
-      };
-
-  Uri endpoint(String view, Map<String, String> query) {
-    final base = widget.supabaseUrl.replaceFirst(RegExp(r'/+$'), '');
-    return Uri.parse('$base/rest/v1/$view').replace(queryParameters: query);
-  }
+  String get _base => widget.apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
 
   @override
   void initState() {
@@ -45,83 +29,60 @@ class _FieldClimateScreenState extends State<FieldClimateScreen> {
     loadStations();
   }
 
+  Future<Map<String, dynamic>> _get(Uri uri) async {
+    final response = await http
+        .get(uri, headers: const {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      throw Exception('استجابة الخادم غير ناجحة: ${response.statusCode}');
+    }
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+  }
+
   Future<void> loadStations() async {
     setState(() {
-      loadingStations = true;
-      error = null;
+      _loading = true;
+      _error = null;
     });
     try {
-      final response = await http
-          .get(
-            endpoint('fieldclimate_public_stations', {
-              'select': 'station_id,station_name,latitude,longitude,altitude_m,last_synced_at',
-              'order': 'station_name.asc',
-              'limit': '500',
-            }),
-            headers: headers,
-          )
-          .timeout(const Duration(seconds: 25));
-      if (response.statusCode != 200) {
-        throw Exception('تعذر تحميل المحطات: ${response.statusCode}');
-      }
-      final rows = (jsonDecode(response.body) as List)
+      final data = await _get(Uri.parse('$_base/api/v1/stations?limit=1000'));
+      final items = (data['items'] as List? ?? [])
           .whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row))
+          .map((item) => Map<String, dynamic>.from(item))
           .toList();
       if (!mounted) return;
       setState(() {
-        stations = rows;
-        loadingStations = false;
-        selectedStation ??= rows.isEmpty ? null : rows.first['station_id']?.toString();
+        _stations = items;
+        _selectedStation ??= items.isEmpty ? null : items.first['stationId']?.toString();
+        _loading = false;
       });
-      if (selectedStation != null) await loadReadings();
-    } catch (e) {
+      await loadReadings();
+    } catch (error) {
       if (!mounted) return;
       setState(() {
-        error = e.toString();
-        loadingStations = false;
+        _error = error.toString();
+        _loading = false;
       });
     }
   }
 
   Future<void> loadReadings() async {
-    final station = selectedStation;
+    final station = _selectedStation;
     if (station == null) return;
-    setState(() {
-      loadingReadings = true;
-      error = null;
-    });
     try {
-      final response = await http
-          .get(
-            endpoint('fieldclimate_public_readings', {
-              'select': 'station_id,station_name,recorded_at,group_name,measurements,latitude,longitude',
-              'station_id': 'eq.$station',
-              'group_name': 'eq.$group',
-              'order': 'recorded_at.desc',
-              'limit': '250',
-            }),
-            headers: headers,
-          )
-          .timeout(const Duration(seconds: 25));
-      if (response.statusCode != 200) {
-        throw Exception('تعذر تحميل القراءات: ${response.statusCode}');
-      }
-      final rows = (jsonDecode(response.body) as List)
+      final uri = Uri.parse(
+        '$_base/api/v1/stations/${Uri.encodeComponent(station)}/readings',
+      ).replace(queryParameters: {'group': _group, 'limit': '250'});
+      final data = await _get(uri);
+      final items = (data['items'] as List? ?? [])
           .whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row))
+          .map((item) => Map<String, dynamic>.from(item))
           .toList();
       if (!mounted) return;
-      setState(() {
-        readings = rows;
-        loadingReadings = false;
-      });
-    } catch (e) {
+      setState(() => _readings = items);
+    } catch (error) {
       if (!mounted) return;
-      setState(() {
-        error = e.toString();
-        loadingReadings = false;
-      });
+      setState(() => _error = error.toString());
     }
   }
 
@@ -132,77 +93,73 @@ class _FieldClimateScreenState extends State<FieldClimateScreen> {
           appBar: AppBar(
             title: const Text('محطات FieldClimate'),
             actions: [
-              IconButton(
-                onPressed: loadStations,
-                icon: const Icon(Icons.refresh),
-                tooltip: 'تحديث',
-              ),
+              IconButton(onPressed: loadStations, icon: const Icon(Icons.refresh)),
             ],
           ),
-          body: loadingStations
+          body: _loading
               ? const Center(child: CircularProgressIndicator())
-              : error != null && stations.isEmpty
-                  ? Center(child: Text(error!, textAlign: TextAlign.center))
-                  : stations.isEmpty
-                      ? const Center(child: Text('لا توجد محطات محفوظة حتى الآن'))
-                      : ListView(
-                          padding: const EdgeInsets.all(16),
-                          children: [
-                            DropdownButtonFormField<String>(
-                              value: selectedStation,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'اختر المحطة',
-                                border: OutlineInputBorder(),
-                              ),
-                              items: stations.map((station) {
-                                final id = station['station_id'].toString();
-                                final name = station['station_name']?.toString() ?? id;
-                                return DropdownMenuItem(value: id, child: Text(name));
-                              }).toList(),
-                              onChanged: (value) {
-                                setState(() => selectedStation = value);
-                                loadReadings();
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            SegmentedButton<String>(
-                              segments: const [
-                                ButtonSegment(value: 'hourly', label: Text('ساعي')),
-                                ButtonSegment(value: 'daily', label: Text('يومي')),
-                              ],
-                              selected: {group},
-                              onSelectionChanged: (value) {
-                                setState(() => group = value.first);
-                                loadReadings();
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            if (error != null)
-                              Text(error!, style: const TextStyle(color: Colors.red)),
-                            if (loadingReadings)
-                              const Center(child: CircularProgressIndicator())
-                            else if (readings.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Center(child: Text('لا توجد قراءات لهذه المحطة والفترة')),
-                              )
-                            else
-                              ...readings.map((reading) {
-                                final values = reading['measurements'];
-                                return Card(
-                                  child: ListTile(
-                                    title: Text(reading['recorded_at']?.toString() ?? ''),
-                                    subtitle: Text(
-                                      const JsonEncoder.withIndent('  ').convert(values ?? {}),
-                                      maxLines: 8,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                );
-                              }),
-                          ],
+              : _error != null && _stations.isEmpty
+                  ? Center(child: Text(_error!, textAlign: TextAlign.center))
+                  : ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        DropdownButtonFormField<String>(
+                          initialValue: _selectedStation,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'اختر المحطة',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: _stations.map((station) {
+                            final id = station['stationId'].toString();
+                            final name = station['stationName']?.toString() ?? id;
+                            return DropdownMenuItem(value: id, child: Text(name));
+                          }).toList(),
+                          onChanged: (value) {
+                            setState(() => _selectedStation = value);
+                            loadReadings();
+                          },
                         ),
+                        const SizedBox(height: 12),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(value: 'hourly', label: Text('ساعي')),
+                            ButtonSegment(value: 'daily', label: Text('يومي')),
+                          ],
+                          selected: {_group},
+                          onSelectionChanged: (value) {
+                            setState(() => _group = value.first);
+                            loadReadings();
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        if (_error != null)
+                          Text(_error!, style: const TextStyle(color: Colors.red)),
+                        if (_readings.isEmpty)
+                          const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Text('لا توجد قراءات لهذه المحطة'),
+                            ),
+                          )
+                        else
+                          ..._readings.map((reading) => Card(
+                                child: ExpansionTile(
+                                  title: Text(reading['recordedAt']?.toString() ?? ''),
+                                  subtitle: Text(reading['group']?.toString() ?? ''),
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: SelectableText(
+                                        const JsonEncoder.withIndent('  ')
+                                            .convert(reading['measurements'] ?? {}),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )),
+                      ],
+                    ),
         ),
       );
 }
