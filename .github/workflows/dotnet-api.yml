@@ -100,6 +100,13 @@ jobs:
             sleep 1
           done
           test -s /tmp/health.json || (cat /tmp/fieldclimate-api.log && exit 1)
+      - name: Verify production API does not allow development CORS origins
+        run: |
+          headers=$(curl --silent --dump-header - --output /dev/null -H "Origin: http://localhost:5000" http://127.0.0.1:5187/api/v1/health)
+          if printf '%s' "$headers" | grep -qi '^Access-Control-Allow-Origin:'; then
+            echo "Production API unexpectedly allowed a cross-origin browser origin."
+            exit 1
+          fi
       - name: Verify health, station search, readings and sync history
         run: |
           python - <<'PY'
