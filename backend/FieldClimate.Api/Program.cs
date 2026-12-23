@@ -156,6 +156,35 @@ app.MapGet("/api/v1/stations/{stationId}/readings", async (
     return Results.Ok(new { items });
 });
 
+app.MapPost("/api/v1/sync", async (CancellationToken cancellationToken) =>
+{
+    const string sql = """
+        insert into fieldclimate.sync_requests(requested_by)
+        values ('local-client');
+        """;
+
+    try
+    {
+        await using var command = dataSource.CreateCommand(sql);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        return Results.Accepted(
+            "/api/v1/sync/runs",
+            new
+            {
+                status = "queued",
+                message = "تم وضع طلب المزامنة في قائمة التنفيذ."
+            });
+    }
+    catch (PostgresException exception) when (exception.SqlState == "23505")
+    {
+        return Results.Conflict(new
+        {
+            status = "already_queued",
+            message = "هناك طلب مزامنة قيد الانتظار أو التنفيذ بالفعل."
+        });
+    }
+});
+
 app.MapGet("/api/v1/sync/runs", async (
     int? limit,
     CancellationToken cancellationToken) =>
