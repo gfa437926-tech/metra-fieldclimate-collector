@@ -162,6 +162,13 @@ jobs:
 
       - name: Publish self-contained .NET API
         run: dotnet publish backend/FieldClimate.Api/FieldClimate.Api.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output payload/api
+      - name: Remove development-only API settings from installer payload
+        shell: pwsh
+        run: |
+          Remove-Item payload/api/appsettings.Development.json -Force -ErrorAction SilentlyContinue
+          if (Test-Path payload/api/appsettings.Development.json) {
+            throw "Development CORS settings must not ship in the production installer."
+          }
 
       - uses: actions/setup-python@v5
         with:
