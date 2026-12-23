@@ -62,10 +62,16 @@ class FieldClimateClient:
         refreshed = False
 
         for attempt in range(5):
-            response = await self._client.get(
-                path,
-                headers={"Authorization": f"Bearer {token}"},
-            )
+            try:
+                response = await self._client.get(
+                    path,
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+            except (httpx.TimeoutException, httpx.TransportError):
+                if attempt == 4:
+                    raise
+                await asyncio.sleep(min(2 ** attempt, 30))
+                continue
 
             if response.status_code == 401 and not refreshed:
                 token = await self._access_token(force_refresh=True)
