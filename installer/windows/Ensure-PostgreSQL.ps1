@@ -73,10 +73,6 @@ function Get-ServicePostgresDetails($Service) {
     }
 }
 
-if (Get-Process -Name "postgres" -ErrorAction SilentlyContinue) {
-    throw "تم العثور على عملية PostgreSQL دون خدمة Windows معروفة. أوقفنا الإعداد لتجنب إنشاء خادم ثانٍ دون فحص."
-}
-
 $serviceRecords = @(Get-CimInstance Win32_Service | Where-Object {
     $_.Name -like "postgresql*" -or $_.PathName -match '(?i)pg_ctl\.exe|postgres\.exe'
 })
@@ -102,7 +98,11 @@ if ($services.Count -gt 0) {
     }
 }
 
-# No PostgreSQL Windows service exists. Install a pinned EDB PostgreSQL 18 package.
+if (Get-Process -Name "postgres" -ErrorAction SilentlyContinue) {
+    throw "تم العثور على عملية PostgreSQL دون خدمة Windows معروفة. أوقفنا الإعداد لتجنب إنشاء خادم ثانٍ دون فحص."
+}
+
+# No PostgreSQL Windows service or server process exists. Install a pinned EDB PostgreSQL 18 package.
 $port = Find-FreePostgresPort $PreferredPort
 $adminPassword = New-RandomPassword
 $serviceAccount = "fcpg_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
@@ -202,7 +202,7 @@ try {
     }
 
     $psqlPath = Join-Path $installPrefix "bin\psql.exe"
-    if (-not $psqlPath) {
+    if (-not (Test-Path $psqlPath)) {
         throw "تم تثبيت PostgreSQL لكن لم يتم العثور على أداة psql."
     }
 
