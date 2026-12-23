@@ -172,6 +172,8 @@ try {
     $startInfo.Arguments = '--optionfile "' + $optionFile + '"'
     $startInfo.UseShellExecute = $false
     $startInfo.CreateNoWindow = $true
+    $startInfo.EnvironmentVariables["TEMP"] = $workRoot
+    $startInfo.EnvironmentVariables["TMP"] = $workRoot
 
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $startInfo
@@ -214,7 +216,7 @@ try {
         AdminPassword = $adminPassword
     }
 } finally {
-    # EDB's installer log can contain installer parameters; remove it after completion.
-    Remove-Item (Join-Path $env:TEMP "install-postgresql.log") -Force -ErrorAction SilentlyContinue
+    # EDB's installer log can contain installer parameters; the child TEMP is private and removed here.
+    Remove-Item (Join-Path $workRoot "install-postgresql.log") -Force -ErrorAction SilentlyContinue
     Remove-Item $workRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
