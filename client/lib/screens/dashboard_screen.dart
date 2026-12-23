@@ -586,8 +586,8 @@ class _ObservationChartPainter extends CustomPainter {
     final chartHeight = size.height - top - bottom;
     if (chartWidth <= 0 || chartHeight <= 0) return;
 
-    final minValue = values.reduce(math.min);
-    final maxValue = values.reduce(math.max);
+    final minValue = values.reduce((a, b) => a < b ? a : b);
+    final maxValue = values.reduce((a, b) => a > b ? a : b);
     final range = maxValue - minValue;
     final safeRange = range.abs() < 0.000001 ? 1.0 : range;
 
