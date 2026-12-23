@@ -26,7 +26,7 @@ function Protect-BootstrapPassword([string]$Password) {
     $acl.SetAccessRuleProtection($true, $false)
     $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($identity, "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
     $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule("SYSTEM", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
-    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule("BUILTIN\Administrators", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule([System.Security.Principal.SecurityIdentifier]::new("S-1-5-32-544"), "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
     Set-Acl -Path $dataRoot -AclObject $acl
 
     $secure = ConvertTo-SecureString $Password -AsPlainText -Force
@@ -174,7 +174,7 @@ try {
     $directory = Get-Item $workRoot
     $acl = $directory.GetAccessControl()
     $acl.SetAccessRuleProtection($true, $false)
-    foreach ($principal in @($identity, "SYSTEM", "BUILTIN\Administrators")) {
+    foreach ($principal in @($identity, "SYSTEM", [System.Security.Principal.SecurityIdentifier]::new("S-1-5-32-544"))) {
         $rule = New-Object Security.AccessControl.FileSystemAccessRule(
             $principal,
             [Security.AccessControl.FileSystemRights]::FullControl,
