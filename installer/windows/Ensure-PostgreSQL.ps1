@@ -80,9 +80,23 @@ $services = @($serviceRecords | ForEach-Object {
     Get-Service -Name $_.Name -ErrorAction SilentlyContinue
 } | Where-Object { $_ } | Sort-Object Name -Descending)
 if ($services.Count -gt 0) {
-    $service = $services | Where-Object { $_.Status -eq "Running" } | Select-Object -First 1
-    if (-not $service) {
-        $service = $services | Select-Object -First 1
+    # Prefer a previously provisioned FieldClimate instance. Otherwise, reuse
+    # an unambiguous running local PostgreSQL service; never guess among several.
+    $dedicatedServices = @($services | Where-Object { $_.Name -like "postgresql-x64-18-fc-*" })
+    if ($dedicatedServices.Count -eq 1) {
+        $service = $dedicatedServices[0]
+    } elseif ($services.Count -eq 1) {
+        $service = $services[0]
+    } else {
+        $runningServices = @($services | Where-Object { $_.Status -eq "Running" })
+        if ($runningServices.Count -eq 1) {
+            $service = $runningServices[0]
+        } else {
+            throw "تم العثور على عدة خدمات PostgreSQL دون خدمة FieldClimate مميزة. أوقفنا الإعداد حتى لا نختار قاعدة بيانات غير مقصودة."
+        }
+    }
+
+    if ($service.Status -ne "Running") {
         Start-Service -Name $service.Name
         $service = Get-Service -Name $service.Name
         $service.WaitForStatus("Running", [TimeSpan]::FromSeconds(60))
