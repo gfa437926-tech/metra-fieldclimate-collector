@@ -493,8 +493,7 @@ async def sync_once():
                     """UPDATE fieldclimate.sync_runs
                        SET finished_at=now(), status=%s, stations_seen=%s,
                            readings_upserted=%s, error_summary=%s WHERE id=%s""",
-                    (status, station_count, reading_count, "
-".join(errors)[:8000] or None, run_id),
+                    (status, station_count, reading_count, "\n".join(errors)[:8000] or None, run_id),
                 )
         log.info(
             "Sync completed status=%s stations=%d readings=%d errors=%d",
