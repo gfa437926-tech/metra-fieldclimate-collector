@@ -156,7 +156,7 @@ class StationMap extends StatelessWidget {
                   userAgentPackageName: 'app.fieldclimate.fieldclimate_app',
                 ),
                 MarkerLayer(markers: markers),
-                const SimpleAttributionLayer.singleLink(
+                SimpleAttributionLayer.singleLink(
                   text: '© OpenStreetMap contributors',
                   alignment: Alignment.bottomRight,
                 ),
