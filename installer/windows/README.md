@@ -1,52 +1,67 @@
 # Windows installer
 
-The Inno Setup definition is `FieldClimate.iss`. The release workflow assembles the Flutter desktop client, self-contained .NET API, packaged Python worker, PostgreSQL migration, and Windows setup scripts before compiling the installer.
+The Inno Setup definition is `FieldClimate.iss`. The release workflow assembles the Flutter desktop client, local Flutter web assets, Android APK, self-contained .NET API, packaged Python worker, PostgreSQL migrations, Google Android Platform-Tools, and Windows setup scripts before compiling the installer.
 
 ## PostgreSQL provisioning
 
-The setup now follows a non-destructive decision path:
+1. Search Windows services for registered PostgreSQL instances.
+2. If one exists, start it if needed, read its configured port and matching `psql.exe`, and ask for its PostgreSQL administrator role name/password. The installer does not upgrade, replace, or change existing service settings.
+3. If no service exists, detect running PostgreSQL processes and remnants in the dedicated install/data paths. If an unregistered instance is detected, stop for manual review.
+4. Only if no registered service/process or conflicting application paths are detected, download the pinned EDB PostgreSQL 18.7-4 x64 package.
+5. Verify the downloaded executable's SHA-256 and Authenticode signature before running it.
+6. Display the EDB package security notice and require acknowledgement before installing. Install into dedicated FieldClimate paths, using a dedicated Windows service account and a free port from the configured range. pgAdmin and StackBuilder are excluded.
+7. Create the separate `fieldclimate_local` database and three logins:
+   - `fieldclimate_app`: schema owner and migration account.
+   - `fieldclimate_api`: column-level SELECT privileges only.
+   - `fieldclimate_worker`: SELECT/INSERT/UPDATE on operational data tables; no DELETE or schema/migration access.
+8. Apply versioned schema and least-privilege grants. Reapplying the permissions migration revokes stale over-grants before restoring the minimum privileges.
+9. Store API, worker, and installer-only settings in separate DPAPI-protected files.
 
-1. It searches Windows services for a registered PostgreSQL instance.
-2. If one exists, it starts that instance if needed, reads its configured port and matching `psql.exe`, and asks for the database administrator password. It does not upgrade, replace, or change the existing service's settings.
-3. If no PostgreSQL service exists, it checks for a running PostgreSQL process and for remnants at the dedicated application install/data paths. If either indicates an unregistered installation, setup stops for manual review.
-4. Only when no service/process or conflicting application paths are found does it download the pinned EDB PostgreSQL 18.7-4 x64 installer.
-5. It verifies the downloaded executable's SHA-256 and Authenticode signature before running it.
-6. PostgreSQL is installed unattended into dedicated FieldClimate paths, on the first available port beginning at 5432, with a dedicated Windows service account. pgAdmin and StackBuilder are excluded.
-7. Before a new server is installed, the setup displays an EDB package security note and requires the user to acknowledge it. The installer then creates the separate `fieldclimate_local` database and the distinct owner, API, and worker logins, then applies the versioned schema and runtime grants.
-8. Database administrator credentials, the application DSN, and OAuth settings are stored in a DPAPI-protected configuration file for the installing Windows user.
-
-Pinned PostgreSQL installer details:
+Pinned PostgreSQL installer:
 
 - Version: `18.7-4`
 - URL: https://get.enterprisedb.com/postgresql/postgresql-18.7-4-windows-x64.exe
 - SHA-256: `876970DC052A2D519510D746AD71F48950257F9311EE7884B85B5002E890B714`
-- EDB release and installer discussion: https://github.com/EnterpriseDB/edb-installers/issues/852
-- EDB's discussion records that 18.7-4 includes libxml2 2.15.4 without a backport for CVE-2026-137068, and EDB did not confirm whether that issue applies to the PostgreSQL server/tools. The installer therefore asks the user to acknowledge this unresolved package-level review item.
+- EDB release/installer discussion: https://github.com/EnterpriseDB/edb-installers/issues/852
 
-The installer requires internet access only when no existing PostgreSQL service can be reused. If download, checksum, publisher-signature, service-start, or database checks fail, setup stops and displays an error. It never falls back to an unverified download.
+EDB's discussion records a bundled libxml2 2.15.4 without a backport for CVE-2026-137068 and does not confirm whether the issue applies to PostgreSQL server/tools. The installer explicitly surfaces this unresolved advisory and asks the user to acknowledge it.
 
 ## Application startup
 
-- The Flutter client includes an interactive station map. OpenStreetMap tiles are loaded from the network and attributed visibly; the map itself requires internet access even though FieldClimate observations remain local. The tile URL can be changed at build time with `FIELDCLIMATE_MAP_TILE_URL` to use an approved tile provider.
-- The installer bundles Flutter Web assets under the .NET API `wwwroot` folder. Open `http://127.0.0.1:5187/` on the same computer to use the browser client; the API and web app share one loopback origin.
-- The Flutter Android build is configured for minimum SDK API 21 (Android 5.0).
+- Flutter Web is bundled under the .NET API `wwwroot`. On the same computer, open `http://127.0.0.1:5187/`; web and API share one loopback origin.
+- The API binds to loopback and has no development CORS origins in production.
+- The API runtime reads only the read-only API DPAPI configuration. The worker reads its separate write-capable DSN and OAuth configuration. The installer-only database credentials are not passed to either runtime process.
+- The .NET API and synchronization worker are registered as per-user Windows logon tasks with restart behavior and no three-day execution limit. They run while the installing user is signed in; they stop at logoff and start again at next logon. Machine-wide Windows services are a future deployment improvement.
 
-- The .NET API and synchronization worker are registered as per-user Windows logon tasks, with restart behavior, no three-day execution limit, and structured logs. They run while that Windows user is logged in; logging out stops the user-session tasks until the next logon. A true machine-wide Windows service remains a future hardening/deployment improvement.
-- The API remains bound to loopback by default.
-- The installer bundles the Android APK built with minimum SDK API 21 and Google's Android Platform-Tools 37.0.1 (SHA-256 checked during CI).
-- During setup, if one Android device is authorized over USB, the APK is installed or updated and `adb reverse tcp:5187 tcp:5187` is configured. If multiple devices are present, a device-selection dialog appears. Unauthorized/offline devices are not selected automatically.
-- A Start Menu shortcut allows APK installation/update later. The phone must be unlocked with USB debugging enabled and the computer authorized on the device.
-- The Android client uses `http://localhost:5187` for USB reverse forwarding. ADB Platform-Tools are bundled from Google's official download URL and verified against a pinned SHA-256 before packaging.
+## Android
 
-## Backup and restore\n\n- The Start Menu includes a PostgreSQL custom-format backup shortcut. It uses the schema-owner login and prompts for an output file.\n- The restore shortcut validates a selected backup, creates a new uniquely named verification database, restores into it, applies the runtime grants, and tests a read through the API role. It never drops or overwrites the live `fieldclimate_local` database.\n- A partially restored verification database is intentionally left in place for inspection rather than being automatically deleted.\n\n## Uninstall behavior
+- The installer workflow builds an APK with minimum SDK API 21 (Android 5.0).
+- The installer bundles Google Android Platform-Tools 37.0.1 from the official download URL and verifies a pinned SHA-256. The original `NOTICE.txt` is retained.
+- If one Android device is authorized over USB, the installer installs/updates the APK and configures `adb reverse tcp:5187 tcp:5187`.
+- If multiple devices are connected, a device-selection dialog appears. Unauthorized/offline devices are not selected automatically.
+- A Start Menu shortcut allows installation/update later. The phone must be unlocked, USB debugging enabled, and the computer authorized on the device.
+- The app connects to `http://localhost:5187` via USB reverse forwarding.
 
-Uninstall removes the FieldClimate scheduled tasks, API/worker DPAPI runtime configurations (including OAuth credentials), and logs. It deliberately preserves the PostgreSQL service, `fieldclimate_local` database, and the DPAPI-protected installer database credentials. The retained installer credential file contains PostgreSQL administration and application-role credentials only; it allows a later reinstall to reconnect to the preserved data without resetting database passwords. It contains no FieldClimate OAuth credentials. PostgreSQL itself is not automatically uninstalled.
+## Station map
+
+The Flutter client includes a selectable station map with visible OpenStreetMap attribution. Tiles require internet even though station data/API remain local. The tile URL can be changed at build time with `FIELDCLIMATE_MAP_TILE_URL`. Do not bulk-download map areas from the public OSM tile service.
+
+## Backup and restore
+
+- A Start Menu shortcut creates a PostgreSQL custom-format backup using the schema owner account.
+- The restore shortcut validates a backup, creates a new verification DB, restores into it, reapplies runtime grants, and checks a read through the API role.
+- It never drops or overwrites `fieldclimate_local`.
+- If restore fails partway, the verification DB is deliberately left for inspection, not deleted automatically.
+
+## Uninstall behavior
+
+Uninstall removes scheduled tasks, runtime API/worker DPAPI configurations (including OAuth credentials), and logs. It preserves the PostgreSQL service, `fieldclimate_local` DB, and installer-only DPAPI database credentials so a later reinstall can reconnect without resetting passwords or deleting collected data. It does not automatically uninstall PostgreSQL.
 
 ## Remaining verification
 
-- Execute the setup and uninstall on clean Windows 10/11 x64 machines.
-- Test reinstallation when the dedicated FieldClimate PostgreSQL service already exists.
-- Test coexistence with existing PostgreSQL services on non-default ports.
-- Perform live OAuth synchronization and verify a backup/restore cycle.
-- The API and worker currently share the dedicated database login; separate least-privilege read-only API and write-capable worker roles remain a hardening task.
-- Android physical-device testing is still required.
+- Execute installer/reinstall/uninstall on clean Windows 10/11 x64 machines and with pre-existing PostgreSQL services on non-default ports.
+- Test EDB unattended service/account options on a real Windows machine.
+- Run live OAuth synchronization using a FieldClimate account.
+- Test ADB installation/USB forwarding with a physical Android phone.
+- Test backup/restore UI on Windows (the PostgreSQL backup/restore logic itself passes CI).
+- Convert per-user scheduled tasks to machine-wide Windows services if unattended operation after user logoff is required.
