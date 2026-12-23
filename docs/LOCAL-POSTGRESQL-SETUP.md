@@ -55,3 +55,7 @@ The initial schema is `database/postgresql/001_initial_schema.sql`. Apply it onl
 - Repeated syncs do not duplicate readings.
 - The API returns station and reading data from PostgreSQL.
 - Backup uses PostgreSQL custom format and can be restored into a separately named verification database. The restore utility must not drop or overwrite the live database.
+
+## Station map
+
+The Flutter client renders station coordinates using `flutter_map` and shows OpenStreetMap attribution. Observation data and API calls remain local; map tiles are fetched from the configured tile source and therefore require internet access. The default public OSM raster service is best-effort, has no SLA, requires clear attribution and request identification, and must not be used for bulk prefetch/offline map downloads. The tile URL can be changed at build time through `FIELDCLIMATE_MAP_TILE_URL` to a provider whose terms and service level match the deployment.
