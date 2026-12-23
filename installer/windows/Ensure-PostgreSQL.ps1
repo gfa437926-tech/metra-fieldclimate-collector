@@ -105,7 +105,7 @@ if ($services.Count -gt 0) {
 # No PostgreSQL Windows service exists. Install a pinned EDB PostgreSQL 18 package.
 $port = Find-FreePostgresPort $PreferredPort
 $adminPassword = New-RandomPassword
-$serviceAccount = "fieldclimate_pgsvc_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
+$serviceAccount = "fcpg_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
 $serviceName = "postgresql-x64-18-fc-" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
 $installPrefix = Join-Path $env:ProgramFiles "FieldClimate\PostgreSQL\18"
 $dataDirectory = Join-Path $env:ProgramData "FieldClimate\PostgreSQL\18\data"
