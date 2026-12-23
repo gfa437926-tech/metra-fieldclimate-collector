@@ -242,11 +242,20 @@ try {
 
     $installedService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
     if (-not $installedService) {
-        $installedService = Get-Service | Where-Object { $_.Name -like "postgresql*" } |
-            Sort-Object Name -Descending | Select-Object -First 1
+        $matchingServices = @(Get-CimInstance Win32_Service | Where-Object {
+            $_.Name -like "postgresql*" -and $_.PathName -like "*$installPrefix*"
+        })
+        if ($matchingServices.Count -eq 1) {
+            $installedService = Get-Service -Name $matchingServices[0].Name -ErrorAction SilentlyContinue
+        }
     }
     if (-not $installedService) {
-        throw "انتهى مثبت PostgreSQL لكن لم يتم العثور على خدمة قاعدة البيانات."
+        throw "لم يتم العثور على خدمة PostgreSQL ضمن مسار التثبيت المخصص لـ FieldClimate. لن نختار خدمة أخرى تلقائياً."
+    }
+
+    $installedServiceInfo = Get-CimInstance Win32_Service -Filter ("Name='{0}'" -f $installedService.Name)
+    if ($installedServiceInfo.PathName -notlike "*$installPrefix*") {
+        throw "مسار خدمة PostgreSQL المكتشفة لا يطابق مسار التثبيت المخصص؛ أوقفنا الإعداد لتجنب الاتصال بخادم آخر."
     }
 
     $installedService = Get-Service -Name $installedService.Name
