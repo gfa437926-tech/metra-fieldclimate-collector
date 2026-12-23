@@ -58,8 +58,6 @@ The local runtime does not depend on Supabase, SQLite, Docker, or Render.
 | Flutter latest Android 5+ APK, model envelope tests, Windows Desktop, web | `51372289583` | Android/Windows/web jobs passed; iOS unsigned compile still queued at last check |
 | Latest APK artifact with sensor envelope fix | `51372289599` | APK build passed and artifact uploaded; Windows installer package still running |
 
-| Area | Run | Result |
-|---|---:|---|
 | PostgreSQL schema, parser/timezone tests, chunked-history tests, stale-grant cleanup, role boundaries, manual queue, custom backup and restore | `51367799562` | Passed |
 | .NET build and API integration with read-only API role, safe manual request status, and production CORS check | `51366440678` | Passed |
 | Flutter analyze/tests, Android APK, web build, Windows desktop build, unsigned iOS compile | `51366509394` | Passed |
