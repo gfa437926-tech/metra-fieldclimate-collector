@@ -534,9 +534,9 @@ def save_sync_cursor(station_id: str, group: str, end_utc: datetime, timezone_of
 def split_time_range(start: int, end: int, chunk_days: int | None = None) -> list[tuple[int, int]]:
     """Split provider timestamps into bounded windows with a shared boundary.
 
-    Adjacent requests share the boundary second. The database uniqueness key
-    makes a repeated boundary observation harmless while avoiding gaps when
-    provider endpoints treat the upper bound inclusively.
+    Adjacent requests overlap by one second. The database uniqueness key
+    makes a repeated boundary observation harmless and avoids a missing
+    observation if a provider endpoint treats either bound as exclusive.
     """
     if end < start:
         raise ValueError("end timestamp must not be earlier than start timestamp")
@@ -548,7 +548,7 @@ def split_time_range(start: int, end: int, chunk_days: int | None = None) -> lis
         windows.append((cursor, chunk_end))
         if chunk_end == end:
             break
-        cursor = chunk_end
+        cursor = max(cursor + 1, chunk_end - 1)
     if not windows:
         windows.append((start, end))
     return windows
