@@ -1,5 +1,6 @@
 import os
 import unittest
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import psycopg
@@ -111,7 +112,7 @@ class SyncQueueIntegrationTests(unittest.TestCase):
                     (request_id,),
                 )
                 renewed_at = cursor.fetchone()[0]
-                self.assertGreater(renewed_at, __import__("datetime").datetime.now(__import__("datetime").timezone.utc) - __import__("datetime").timedelta(minutes=1))
+                self.assertGreater(renewed_at, datetime.now(timezone.utc) - timedelta(minutes=1))
 
         complete_sync_request(request_id, "succeeded")
         self.assertFalse(touch_sync_request(request_id))
