@@ -24,6 +24,7 @@ $env:FIELDCLIMATE_API_BASE = $config.apiBase
 $env:SYNC_GROUPS = "hourly,daily"
 $env:FIELDCLIMATE_DATA_ACCESS_DAYS = [string]$config.dataAccessDays
 $env:SYNC_LOOKBACK_DAYS = [string]$config.lookbackDays
+$env:FIELDCLIMATE_FETCH_CHUNK_DAYS = [string]$config.fetchChunkDays
 $env:SYNC_INTERVAL_SECONDS = [string]$config.syncIntervalSeconds
 $env:TIMEZONE_CACHE_DAYS = [string]$config.timezoneCacheDays
 $json = $null
