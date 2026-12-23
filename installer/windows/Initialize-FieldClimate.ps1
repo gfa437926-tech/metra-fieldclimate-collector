@@ -65,36 +65,19 @@ function Invoke-Psql([string]$Executable, [string]$Database, [string]$User, [str
 }
 
 try {
-    $service = Get-Service | Where-Object {
-        $_.Name -like "postgresql*" -and $_.Status -eq "Running"
-    } | Select-Object -First 1
-
-    if (-not $service) {
-        $candidate = Get-Service | Where-Object { $_.Name -like "postgresql*" } | Select-Object -First 1
-        if ($candidate) {
-            Start-Service -Name $candidate.Name
-            $candidate.WaitForStatus("Running", [TimeSpan]::FromSeconds(30))
-            $service = Get-Service -Name $candidate.Name
-        }
+    $postgresBootstrap = & (Join-Path $PSScriptRoot "Ensure-PostgreSQL.ps1") -PostgresHost $PostgresHost -PreferredPort $PostgresPort
+    if (-not $postgresBootstrap -or -not $postgresBootstrap.PsqlPath) {
+        throw "تعذر تجهيز PostgreSQL المحلي."
     }
+    $PostgresPort = [int]$postgresBootstrap.Port
+    $psqlPath = $postgresBootstrap.PsqlPath
 
-    if (-not $service) {
-        throw "لم يتم العثور على خدمة PostgreSQL مثبتة. يلزم تثبيت PostgreSQL أولاً؛ لم يتم إجراء أي تغيير على النظام."
-    }
-
-    $psql = Get-Command psql.exe -ErrorAction SilentlyContinue
-    if ($psql) {
-        $psqlPath = $psql.Source
+    if ($postgresBootstrap.Installed) {
+        $adminPassword = $postgresBootstrap.AdminPassword
     } else {
-        $psqlPath = Get-ChildItem "C:\Program Files\PostgreSQL" -Filter "psql.exe" -Recurse -ErrorAction SilentlyContinue |
-            Select-Object -First 1 -ExpandProperty FullName
+        $adminPassword = Read-SecretDialog "إعداد قاعدة FieldClimate" "أدخل كلمة مرور مستخدم PostgreSQL الإداري (postgres):"
+        if ([string]::IsNullOrWhiteSpace($adminPassword)) { exit 2 }
     }
-    if (-not $psqlPath) {
-        throw "لم يتم العثور على psql.exe ضمن تثبيت PostgreSQL."
-    }
-
-    $adminPassword = Read-SecretDialog "إعداد قاعدة FieldClimate" "أدخل كلمة مرور مستخدم PostgreSQL الإداري (postgres):"
-    if ($null -eq $adminPassword) { exit 2 }
 
     Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "select 1") | Out-Null
 
