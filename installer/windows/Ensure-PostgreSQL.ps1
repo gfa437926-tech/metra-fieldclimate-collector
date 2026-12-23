@@ -103,6 +103,22 @@ if (Get-Process -Name "postgres" -ErrorAction SilentlyContinue) {
 }
 
 # No PostgreSQL Windows service or server process exists. Install a pinned EDB PostgreSQL 18 package.
+Add-Type -AssemblyName System.Windows.Forms
+$securityNotice = @"
+سيتم تنزيل PostgreSQL 18.7-4 من EnterpriseDB والتحقق من بصمة SHA-256 وتوقيع الناشر قبل التثبيت.
+
+تنبيه أمني: يناقش ناشر الحزمة في سجل الإصدار وجود libxml2 2.15.4 دون إصلاح مضمّن لـ CVE-2026-137068، ويذكر أنه لا يعرف إن كانت المشكلة تنطبق على خادم PostgreSQL أو أدواته. تابع فقط بعد قبول هذا التحفظ، ويمكن إلغاء العملية دون تثبيت قاعدة البيانات.
+"@
+$decision = [System.Windows.Forms.MessageBox]::Show(
+    $securityNotice,
+    "مراجعة أمان مثبت PostgreSQL",
+    [System.Windows.Forms.MessageBoxButtons]::YesNo,
+    [System.Windows.Forms.MessageBoxIcon]::Warning
+)
+if ($decision -ne [System.Windows.Forms.DialogResult]::Yes) {
+    throw "ألغى المستخدم تثبيت PostgreSQL بعد مراجعة التنبيه الأمني."
+}
+
 $port = Find-FreePostgresPort $PreferredPort
 $adminPassword = New-RandomPassword
 $serviceAccount = "fcpg_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
