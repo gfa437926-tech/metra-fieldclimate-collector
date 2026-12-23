@@ -82,6 +82,16 @@ class FieldClimateApi {
     );
   }
 
+  Future<List<Map<String, dynamic>>> syncRequests({int limit = 10}) async {
+    final data = await _get('/api/v1/sync/requests', {'limit': '$limit'});
+    final items = data['items'];
+    if (items is! List) return const [];
+    return items
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
   Future<List<Map<String, dynamic>>> syncRuns({int limit = 10}) async {
     final data = await _get('/api/v1/sync/runs', {'limit': '$limit'});
     final items = data['items'];
