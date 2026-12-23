@@ -114,7 +114,7 @@ try {
     }
 
     if ($readyDevices.Count -eq 0) {
-        if (-not $QuietIfNoDevice) {
+        if (-not $QuietIfNoDevice -or $blockedDevices.Count -gt 0) {
             $message = "لم يتم العثور على هاتف جاهز للتثبيت عبر USB."
             if ($blockedDevices.Count -gt 0) {
                 $message += [Environment]::NewLine + [Environment]::NewLine +
