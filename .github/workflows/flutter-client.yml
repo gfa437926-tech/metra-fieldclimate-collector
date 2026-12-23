@@ -1,0 +1,60 @@
+name: FieldClimate Flutter client
+
+on:
+  push:
+    branches: ["feat/local-postgresql-dotnet-flutter"]
+    paths:
+      - "client/**"
+      - ".github/workflows/flutter-client.yml"
+  pull_request:
+    paths:
+      - "client/**"
+      - ".github/workflows/flutter-client.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Flutter platform scaffolding
+        run: flutter create --platforms=android,web --org=app.fieldclimate --project-name=fieldclimate_app .
+      - name: Enable local loopback HTTP for Android development
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          s = s.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+          p.write_text(s)
+          PY
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --fatal-infos --fatal-warnings
+      - name: Unit tests
+        run: flutter test
+      - name: Build Android APK
+        run: flutter build apk --release
+      - name: Build web
+        run: flutter build web --release
+      - name: Upload release candidates
+        uses: actions/upload-artifact@v4
+        with:
+          name: fieldclimate-flutter-builds
+          path: |
+            client/build/app/outputs/flutter-apk/app-release.apk
+            client/build/web/
+          if-no-files-found: error
+          retention-days: 14
