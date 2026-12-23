@@ -2,7 +2,6 @@
 -- Apply only to the dedicated fieldclimate_local database.
 BEGIN;
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE SCHEMA IF NOT EXISTS fieldclimate;
 
 CREATE TABLE IF NOT EXISTS fieldclimate.stations (
