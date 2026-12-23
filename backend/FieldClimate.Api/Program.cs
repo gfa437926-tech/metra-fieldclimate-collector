@@ -189,7 +189,17 @@ app.MapGet("/api/v1/sync/runs", async (
 
 if (Directory.Exists(webRoot))
 {
-    app.MapFallbackToFile("index.html");
+    app.MapFallback(async context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(Path.Combine(webRoot, "index.html"));
+    });
 }
 
 app.Run();
