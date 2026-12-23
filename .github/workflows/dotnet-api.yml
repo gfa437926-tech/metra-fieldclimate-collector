@@ -5,10 +5,12 @@ on:
     branches: [main, "feat/**"]
     paths:
       - "backend/**"
+      - "database/postgresql/**"
       - ".github/workflows/dotnet-api.yml"
   pull_request:
     paths:
       - "backend/**"
+      - "database/postgresql/**"
       - ".github/workflows/dotnet-api.yml"
   workflow_dispatch:
 
@@ -16,8 +18,25 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  build-and-integration-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_DB: fieldclimate_local
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fieldclimate_local"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      FIELDCLIMATE_POSTGRES: "Host=127.0.0.1;Port=5432;Database=fieldclimate_local;Username=postgres;Password=test-password"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -27,3 +46,59 @@ jobs:
         run: dotnet restore backend/FieldClimate.Api/FieldClimate.Api.csproj
       - name: Build
         run: dotnet build backend/FieldClimate.Api/FieldClimate.Api.csproj --configuration Release --no-restore
+      - name: Apply schema and seed integration data
+        env:
+          PGPASSWORD: test-password
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          psql -h 127.0.0.1 -U postgres -d fieldclimate_local -v ON_ERROR_STOP=1 -f database/postgresql/001_initial_schema.sql
+          psql -h 127.0.0.1 -U postgres -d fieldclimate_local -v ON_ERROR_STOP=1 <<'SQL'
+          insert into fieldclimate.stations(station_id, station_name, latitude, longitude)
+          values ('ci-station-001', 'CI Test Station', 34.5, 36.3);
+          insert into fieldclimate.readings(station_id, station_name, recorded_at, group_name, measurements)
+          values ('ci-station-001', 'CI Test Station', now(), 'hourly',
+                  '{"TA":{"name":"Air temperature","unit":"C","values":{"avg":18.5}}}'::jsonb);
+          insert into fieldclimate.sync_runs(status, stations_seen, readings_upserted)
+          values ('succeeded', 1, 1);
+          SQL
+      - name: Start API
+        run: |
+          dotnet backend/FieldClimate.Api/bin/Release/net10.0/FieldClimate.Api.dll > /tmp/fieldclimate-api.log 2>&1 &
+          echo $! > /tmp/fieldclimate-api.pid
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:5187/api/v1/health > /tmp/health.json; then
+              break
+            fi
+            sleep 1
+          done
+          test -s /tmp/health.json || (cat /tmp/fieldclimate-api.log && exit 1)
+      - name: Verify health, station search, readings and sync history
+        run: |
+          python - <<'PY'
+          import json
+          from urllib.request import urlopen
+
+          base = "http://127.0.0.1:5187"
+          health = json.load(urlopen(base + "/api/v1/health"))
+          assert health["status"] == "healthy", health
+          assert health["database"] == "fieldclimate_local", health
+
+          stations = json.load(urlopen(base + "/api/v1/stations?search=CI%20Test&limit=10"))
+          assert len(stations["items"]) == 1, stations
+          assert stations["items"][0]["stationId"] == "ci-station-001", stations
+
+          readings = json.load(urlopen(
+              base + "/api/v1/stations/ci-station-001/readings?group=hourly&limit=10"
+          ))
+          assert len(readings["items"]) == 1, readings
+          assert readings["items"][0]["measurements"]["TA"]["values"]["avg"] == 18.5, readings
+
+          runs = json.load(urlopen(base + "/api/v1/sync/runs?limit=10"))
+          assert len(runs["items"]) == 1, runs
+          assert runs["items"][0]["status"] == "succeeded", runs
+          print("API integration checks passed.")
+          PY
+      - name: Show API log on failure
+        if: failure()
+        run: cat /tmp/fieldclimate-api.log || true
