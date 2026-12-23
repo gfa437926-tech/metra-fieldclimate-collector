@@ -300,6 +300,7 @@ $roles$;
         workerPassword = $workerPassword
         postgresHost = $PostgresHost
         postgresPort = $PostgresPort
+        psqlPath = $psqlPath
         database = "fieldclimate_local"
     } | ConvertTo-Json -Compress
 
