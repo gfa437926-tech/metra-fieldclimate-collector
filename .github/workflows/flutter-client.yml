@@ -30,6 +30,18 @@ jobs:
           cache: true
       - name: Generate Flutter platform scaffolding
         run: flutter create --platforms=android,web --org=app.fieldclimate --project-name=fieldclimate_app .
+      - name: Set Android minimum SDK to Android 5.0 (API 21)
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          s = s.replace("minSdk = flutter.minSdkVersion", "minSdk = 21")
+          p.write_text(s)
+          if "minSdk = 21" not in p.read_text():
+              raise SystemExit("Could not enforce Android minSdk 21.")
+          PY
       - name: Restrict Android HTTP to localhost
         run: |
           mkdir -p android/app/src/main/res/xml
