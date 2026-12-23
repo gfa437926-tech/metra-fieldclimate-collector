@@ -2,6 +2,9 @@
 -- Run after the owner role, API role, and worker role have been created.
 BEGIN;
 
+REVOKE CONNECT ON DATABASE fieldclimate_local FROM PUBLIC;
+GRANT CONNECT ON DATABASE fieldclimate_local TO fieldclimate_app, fieldclimate_api, fieldclimate_worker;
+
 REVOKE ALL ON SCHEMA fieldclimate FROM PUBLIC;
 GRANT USAGE ON SCHEMA fieldclimate TO fieldclimate_api, fieldclimate_worker;
 
