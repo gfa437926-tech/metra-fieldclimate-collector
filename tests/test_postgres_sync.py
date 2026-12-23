@@ -25,6 +25,17 @@ class PostgresSyncParsingTests(unittest.TestCase):
         self.assertEqual(station["latitude"], 34.1)
         self.assertEqual(station["altitude_m"], 850)
 
+
+    def test_station_payload_preserves_zero_coordinates_and_altitude(self):
+        station = station_payload({
+            "id": "station-zero",
+            "name": "Zero Point",
+            "coordinates": {"latitude": 0, "longitude": 0, "altitude": 0},
+        })
+        self.assertEqual(station["latitude"], 0)
+        self.assertEqual(station["longitude"], 0)
+        self.assertEqual(station["altitude_m"], 0)
+
     def test_parse_timestamp_converts_epoch_milliseconds_to_utc(self):
         parsed = parse_timestamp(1_700_000_000_000)
         self.assertIsNotNone(parsed)
