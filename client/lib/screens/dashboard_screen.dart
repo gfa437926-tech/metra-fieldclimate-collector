@@ -612,7 +612,7 @@ class _ObservationChartPainter extends CustomPainter {
       canvas.drawLine(Offset(left, y), Offset(size.width - right, y), gridPaint);
     }
     canvas.drawLine(
-      Offset(left, top),
+      const Offset(left, top),
       Offset(left, size.height - bottom),
       axisPaint,
     );
