@@ -163,7 +163,7 @@ jobs:
 
       - name: Generate Windows Flutter platform
         working-directory: client
-        run: flutter create --platforms=windows --org=app.fieldclimate --project-name=fieldclimate_app .
+        run: flutter create --platforms=windows,web --org=app.fieldclimate --project-name=fieldclimate_app .
 
       - name: Build Flutter desktop
         working-directory: client
