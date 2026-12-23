@@ -66,10 +66,15 @@ CREATE TABLE IF NOT EXISTS fieldclimate.sync_requests (
     status           text NOT NULL DEFAULT 'queued'
                      CHECK (status IN ('queued', 'processing', 'succeeded', 'partial', 'failed')),
     started_at       timestamptz,
+    lease_heartbeat_at timestamptz,
     finished_at      timestamptz,
     sync_run_id      uuid REFERENCES fieldclimate.sync_runs(id) ON DELETE SET NULL,
     error_summary    text
 );
+
+-- Idempotent upgrade for databases created before worker lease heartbeats.
+ALTER TABLE fieldclimate.sync_requests
+    ADD COLUMN IF NOT EXISTS lease_heartbeat_at timestamptz;
 
 CREATE INDEX IF NOT EXISTS ix_fieldclimate_sync_requests_status_time
     ON fieldclimate.sync_requests (status, requested_at);
