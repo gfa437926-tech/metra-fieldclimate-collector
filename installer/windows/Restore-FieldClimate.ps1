@@ -54,7 +54,7 @@ try {
     # Create a new database only. Never drop or overwrite an existing database.
     $env:PGPASSWORD = $config.postgresAdminPassword
     $createSql = "CREATE DATABASE $targetDatabase OWNER fieldclimate_app ENCODING 'UTF8' TEMPLATE template0"
-    & $psql --host $config.postgresHost --port $config.postgresPort --username "postgres" --dbname "postgres" --set "ON_ERROR_STOP=1" --command $createSql
+    & $psql --host $config.postgresHost --port $config.postgresPort --username $config.postgresAdminUser --dbname "postgres" --set "ON_ERROR_STOP=1" --command $createSql
     if ($LASTEXITCODE -ne 0) { throw "تعذر إنشاء قاعدة التحقق الجديدة." }
 
     $env:PGPASSWORD = $config.schemaOwnerPassword
@@ -70,7 +70,7 @@ try {
     Set-Content -Path $tempGrantFile -Value $permissionSql -Encoding UTF8
 
     $env:PGPASSWORD = $config.postgresAdminPassword
-    & $psql --host $config.postgresHost --port $config.postgresPort --username "postgres" --dbname $targetDatabase --set "ON_ERROR_STOP=1" --file $tempGrantFile
+    & $psql --host $config.postgresHost --port $config.postgresPort --username $config.postgresAdminUser --dbname $targetDatabase --set "ON_ERROR_STOP=1" --file $tempGrantFile
     if ($LASTEXITCODE -ne 0) { throw "تمت استعادة البيانات لكن تعذر تطبيق صلاحيات قاعدة التحقق." }
 
     $env:PGPASSWORD = $config.apiPassword
