@@ -310,6 +310,10 @@ $roles$;
         clientSecret = $clientSecret
         tokenUrl = "https://oauth.fieldclimate.com/token"
         apiBase = "https://api.fieldclimate.com/v2"
+        dataAccessDays = 31
+        lookbackDays = 30
+        syncIntervalSeconds = 7200
+        timezoneCacheDays = 7
     } | ConvertTo-Json -Compress
 
     $installerCredentials = @{
