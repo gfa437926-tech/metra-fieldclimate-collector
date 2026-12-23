@@ -4,7 +4,7 @@
 
 ## البنية
 
-- **Flutter**: عميل Android وWindows والويب وiOS.
+- **Flutter**: عميل Android 5.0+ وWindows والويب وiOS.
 - **.NET 10**: API محلية لقراءة المحطات والقياسات وسجل المزامنة.
 - **PostgreSQL**: قاعدة مستقلة باسم `fieldclimate_local` ومخطط `fieldclimate`.
 - **Python worker**: مزامنة بيانات المحطات والقراءات من FieldClimate API باستخدام OAuth 2.0 من جهة الخادم فقط.
@@ -49,7 +49,7 @@
 - `GET /api/v1/stations/{stationId}/readings?group=hourly|daily&limit=100`
 - `GET /api/v1/sync/runs?limit=20`
 
-عنوان الاستماع الافتراضي: `http://127.0.0.1:5187`. لا تفتح API على الشبكة المحلية دون مصادقة وإعداد شبكة صريح.
+عنوان الاستماع الافتراضي: `http://127.0.0.1:5187`. عند تثبيت نسخة Windows تُقدَّم ملفات Flutter Web من نفس الخادم عبر `http://127.0.0.1:5187/`؛ كما تعمل API على العنوان نفسه لتجنب CORS. لا تفتح API على الشبكة المحلية دون مصادقة وإعداد شبكة صريح.
 
 ## مثبت Windows والصيانة
 
