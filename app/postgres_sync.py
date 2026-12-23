@@ -242,6 +242,8 @@ async def sync_once():
                     (station_count, reading_count, f"{type(exc).__name__}: {exc}"[:8000], run_id),
                 )
         raise
+    finally:
+        await api.aclose()
 
 
 async def main():
