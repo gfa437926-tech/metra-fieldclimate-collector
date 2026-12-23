@@ -100,4 +100,8 @@ jobs:
           test "$api_write" = "f"
           worker_write=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_worker','fieldclimate.stations','UPDATE')")
           test "$worker_write" = "t"
+          worker_migrations=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_worker','fieldclimate.schema_migrations','SELECT')")
+          test "$worker_migrations" = "f"
+          api_raw_readings=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.readings','raw_data','SELECT')")
+          test "$api_raw_readings" = "f"
           echo "Schema, uniqueness, migrations and runtime role checks passed."
