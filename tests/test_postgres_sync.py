@@ -119,7 +119,7 @@ class PostgresSyncParsingTests(unittest.TestCase):
         last = now - timedelta(hours=10)
         hourly_start, _ = sync_window("hourly", last, None, now, 0)
         daily_start, _ = sync_window("daily", last, None, now, 0)
-        self.assertEqual(hourly_start, int((last - timedelta(hours=3)).timestamp()))
+        self.assertEqual(hourly_start, int((last - timedelta(hours=24)).timestamp()))
         self.assertEqual(daily_start, int((last - timedelta(hours=48)).timestamp()))
 
 
@@ -130,7 +130,7 @@ class PostgresSyncParsingTests(unittest.TestCase):
         start, end = sync_window("hourly", old_reading, last_requested, now, 120)
         self.assertEqual(
             start,
-            int((last_requested - timedelta(hours=3) + timedelta(hours=2)).timestamp()),
+            int((last_requested - timedelta(hours=24) + timedelta(hours=2)).timestamp()),
         )
         self.assertEqual(end, int((now + timedelta(hours=2)).timestamp()))
 
