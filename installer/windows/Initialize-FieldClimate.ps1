@@ -138,6 +138,7 @@ $role$;
     $configuration = @{
         postgresDsn = $dsn
         connectionString = $connectionString
+        postgresAdminPassword = $adminPassword
         clientId = $clientId
         clientSecret = $clientSecret
         tokenUrl = "https://oauth.fieldclimate.com/token"
@@ -155,6 +156,12 @@ $role$;
     $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule("SYSTEM", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
     Set-Acl -Path $dataRoot -AclObject $acl
     Set-Content -Path (Join-Path $dataRoot "config.dpapi") -Value $encryptedConfiguration -Encoding ASCII
+    $adminPassword = $null
+    $appPassword = $null
+    $clientSecret = $null
+    $configuration = $null
+    $secureConfiguration = $null
+    $encryptedConfiguration = $null
 
     $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
     $apiLauncher = Join-Path $PSScriptRoot "Start-FieldClimate-Api.ps1"
