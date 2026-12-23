@@ -102,6 +102,14 @@ jobs:
           test "$worker_write" = "t"
           worker_migrations=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_worker','fieldclimate.schema_migrations','SELECT')")
           test "$worker_migrations" = "f"
+          api_schema_create=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_schema_privilege('fieldclimate_api','fieldclimate','CREATE')")
+          test "$api_schema_create" = "f"
+          api_db_create=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_database_privilege('fieldclimate_api','fieldclimate_local','CREATE')")
+          test "$api_db_create" = "f"
+          api_superuser=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select rolsuper from pg_roles where rolname='fieldclimate_api'")
+          test "$api_superuser" = "f"
+          worker_delete=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_worker','fieldclimate.readings','DELETE')")
+          test "$worker_delete" = "f"
           api_raw_readings=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.readings','raw_data','SELECT')")
           test "$api_raw_readings" = "f"
           echo "Schema, uniqueness, migrations and runtime role checks passed."
