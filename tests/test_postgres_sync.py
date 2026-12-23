@@ -1,12 +1,12 @@
 import os
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 os.environ.setdefault("FIELDCLIMATE_CLIENT_ID", "unit-test-client")
 os.environ.setdefault("FIELDCLIMATE_CLIENT_SECRET", "unit-test-secret")
 os.environ.setdefault("FIELDCLIMATE_POSTGRES", "postgresql://test:test@127.0.0.1:5432/test")
 
-from app.postgres_sync import as_list, extract_records, parse_timestamp, station_payload
+from app.postgres_sync import (as_list, extract_records, parse_timestamp, parse_timezone_offset, station_payload, sync_window)
 
 
 class PostgresSyncParsingTests(unittest.TestCase):
@@ -73,6 +73,53 @@ class PostgresSyncParsingTests(unittest.TestCase):
             records[0]["measurements"]["TA"]["values"]["avg"],
             19.25,
         )
+
+
+    def test_timezone_offset_is_parsed_in_minutes(self):
+        self.assertEqual(parse_timezone_offset({"timezone_offset": 180}), 180)
+        self.assertEqual(parse_timezone_offset({"station": {"timezone_offset": -60}}), -60)
+        self.assertIsNone(parse_timezone_offset({"timezone_offset": 900}))
+
+    def test_epoch_timestamp_is_normalized_from_station_local_time_to_utc(self):
+        parsed = parse_timestamp(1_700_000_000, timezone_offset_minutes=120)
+        expected = datetime.fromtimestamp(1_700_000_000 - 7200, tz=timezone.utc)
+        self.assertEqual(parsed, expected)
+
+    def test_naive_iso_timestamp_uses_station_offset(self):
+        parsed = parse_timestamp("2023-11-14T22:13:20", timezone_offset_minutes=120)
+        expected = datetime.fromtimestamp(1_700_000_000 - 7200, tz=timezone.utc)
+        self.assertEqual(parsed, expected)
+
+    def test_explicit_iso_timezone_is_not_adjusted_twice(self):
+        parsed = parse_timestamp("2023-11-15T00:13:20+02:00", timezone_offset_minutes=120)
+        expected = datetime.fromtimestamp(1_700_000_000, tz=timezone.utc)
+        self.assertEqual(parsed, expected)
+
+    def test_extract_records_normalizes_station_local_epoch_timestamps(self):
+        records = extract_records({
+            "dates": [1_700_000_000],
+            "data": [{
+                "name": "Air temperature",
+                "code": "TA",
+                "values": {"avg": [17.5]},
+            }],
+        }, timezone_offset_minutes=120)
+        expected = datetime.fromtimestamp(1_700_000_000 - 7200, tz=timezone.utc)
+        self.assertEqual(records[0]["recorded_at"], expected)
+
+    def test_sync_window_applies_station_offset_to_api_query(self):
+        now = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
+        start, end = sync_window("hourly", None, now, 180)
+        self.assertEqual(end, int((now + timedelta(hours=3)).timestamp()))
+        self.assertEqual(start, int((now - timedelta(days=30) + timedelta(hours=3)).timestamp()))
+
+    def test_incremental_sync_window_uses_group_specific_overlap(self):
+        now = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
+        last = now - timedelta(hours=10)
+        hourly_start, _ = sync_window("hourly", last, now, 0)
+        daily_start, _ = sync_window("daily", last, now, 0)
+        self.assertEqual(hourly_start, int((last - timedelta(hours=3)).timestamp()))
+        self.assertEqual(daily_start, int((last - timedelta(hours=48)).timestamp()))
 
     def test_extract_records_ignores_invalid_timestamps(self):
         self.assertEqual(extract_records([{"timestamp": "not-a-date"}]), [])
