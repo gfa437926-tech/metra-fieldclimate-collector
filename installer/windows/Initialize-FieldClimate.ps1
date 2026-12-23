@@ -351,6 +351,15 @@ $roles$;
         throw "تم إعداد قاعدة البيانات، لكن API المحلية لم تبدأ بنجاح. راجع سجل FieldClimate."
     }
 
+    try {
+        $webResponse = Invoke-WebRequest -Uri "http://127.0.0.1:5187/" -TimeoutSec 5 -UseBasicParsing
+        if ($webResponse.StatusCode -ne 200 -or $webResponse.Content -notmatch "flutter_bootstrap") {
+            throw "Flutter web root did not return its expected entry page."
+        }
+    } catch {
+        throw "بدأت API لكن لم يتم تقديم تطبيق الويب المحلي بصورة صحيحة. تحقق من ملفات wwwroot داخل حزمة التثبيت."
+    }
+
     $adb = Get-Command adb.exe -ErrorAction SilentlyContinue
     if (-not $adb) {
         $sdkAdb = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"
