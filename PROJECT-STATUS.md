@@ -31,7 +31,7 @@ The local runtime does not depend on Supabase, SQLite, Docker, or Render.
 - Repeatable permissions migration that revokes stale excess grants before reapplying minimum privileges.
 - .NET endpoints for health, station search/pagination, readings/date filters, and synchronization history.
 - Production API has no cross-origin browser access by default; development origins are isolated in Development settings.
-- Flutter Arabic RTL client with connection settings, search, hourly/daily readings, a selectable sensor time-series chart, station map, and sync history.
+- Flutter Arabic RTL client with connection settings, search, hourly/daily readings, a selectable sensor time-series chart, station map, sync history, and a manual sync action. The API can enqueue only; the worker claims and executes the request.
 - OpenStreetMap attribution is displayed; map tile URL is configurable at build time and map tiles require internet.
 - Windows bootstrap detects and reuses a PostgreSQL service without upgrade, or installs a pinned EDB package after SHA-256/signature verification and explicit security acknowledgement.
 - Bootstrap refuses occupied/unrecognized databases and ambiguous PostgreSQL services.
