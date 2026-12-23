@@ -30,7 +30,7 @@ The installer requires internet access only when no existing PostgreSQL service 
 - The installer bundles Flutter Web assets under the .NET API `wwwroot` folder. Open `http://127.0.0.1:5187/` on the same computer to use the browser client; the API and web app share one loopback origin.
 - The Flutter Android build is configured for minimum SDK API 21 (Android 5.0).
 
-- The .NET API and synchronization worker are registered as per-user Windows logon tasks, with restart behavior and structured logs.
+- The .NET API and synchronization worker are registered as per-user Windows logon tasks, with restart behavior, no three-day execution limit, and structured logs. They run while that Windows user is logged in; logging out stops the user-session tasks until the next logon. A true machine-wide Windows service remains a future hardening/deployment improvement.
 - The API remains bound to loopback by default.
 - The installer bundles the Android APK built with minimum SDK API 21 and Google's Android Platform-Tools 37.0.1 (SHA-256 checked during CI).
 - During setup, if one Android device is authorized over USB, the APK is installed or updated and `adb reverse tcp:5187 tcp:5187` is configured. If multiple devices are present, a device-selection dialog appears. Unauthorized/offline devices are not selected automatically.
