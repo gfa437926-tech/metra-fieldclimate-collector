@@ -22,8 +22,10 @@ $env:FIELDCLIMATE_POSTGRES = $config.postgresDsn
 $env:FIELDCLIMATE_TOKEN_URL = $config.tokenUrl
 $env:FIELDCLIMATE_API_BASE = $config.apiBase
 $env:SYNC_GROUPS = "hourly,daily"
-$env:SYNC_LOOKBACK_DAYS = "30"
-$env:SYNC_INTERVAL_SECONDS = "7200"
+$env:FIELDCLIMATE_DATA_ACCESS_DAYS = [string]$config.dataAccessDays
+$env:SYNC_LOOKBACK_DAYS = [string]$config.lookbackDays
+$env:SYNC_INTERVAL_SECONDS = [string]$config.syncIntervalSeconds
+$env:TIMEZONE_CACHE_DAYS = [string]$config.timezoneCacheDays
 $json = $null
 $config = $null
 
