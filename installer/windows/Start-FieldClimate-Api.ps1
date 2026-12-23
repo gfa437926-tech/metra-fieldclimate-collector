@@ -16,6 +16,7 @@ try {
     $secure.Dispose()
 }
 
+$env:ASPNETCORE_ENVIRONMENT = "Production"
 $env:ConnectionStrings__FieldClimate = $config.connectionString
 $json = $null
 $config = $null
