@@ -8,6 +8,48 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+function Read-TextDialog([string]$title, [string]$label, [string]$initialValue = "") {
+    $form = New-Object System.Windows.Forms.Form
+    $form.Text = $title
+    $form.Size = New-Object System.Drawing.Size(470, 180)
+    $form.StartPosition = "CenterScreen"
+    $form.FormBorderStyle = "FixedDialog"
+    $form.MaximizeBox = $false
+    $form.MinimizeBox = $false
+
+    $caption = New-Object System.Windows.Forms.Label
+    $caption.Text = $label
+    $caption.AutoSize = $true
+    $caption.Location = New-Object System.Drawing.Point(18, 18)
+    $form.Controls.Add($caption)
+
+    $input = New-Object System.Windows.Forms.TextBox
+    $input.Location = New-Object System.Drawing.Point(18, 48)
+    $input.Size = New-Object System.Drawing.Size(415, 25)
+    $input.Text = $initialValue
+    $form.Controls.Add($input)
+
+    $ok = New-Object System.Windows.Forms.Button
+    $ok.Text = "متابعة"
+    $ok.Location = New-Object System.Drawing.Point(270, 92)
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $form.Controls.Add($ok)
+
+    $cancel = New-Object System.Windows.Forms.Button
+    $cancel.Text = "إلغاء"
+    $cancel.Location = New-Object System.Drawing.Point(355, 92)
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $form.Controls.Add($cancel)
+    $form.AcceptButton = $ok
+    $form.CancelButton = $cancel
+
+    $result = $form.ShowDialog()
+    $value = if ($result -eq [System.Windows.Forms.DialogResult]::OK) { $input.Text.Trim() } else { $null }
+    $input.Clear()
+    $form.Dispose()
+    return $value
+}
+
 function Read-SecretDialog([string]$title, [string]$label, [bool]$masked = $true) {
     $form = New-Object System.Windows.Forms.Form
     $form.Text = $title
@@ -143,21 +185,31 @@ try {
     $psqlPath = $postgresBootstrap.PsqlPath
 
     if ($postgresBootstrap.Installed) {
+        $PostgresAdmin = "postgres"
         $adminPassword = $postgresBootstrap.AdminPassword
         Protect-DpapiText $bootstrapSecretPath $adminPassword
-    } elseif ($existingInstallerCredentials -and $existingInstallerCredentials.postgresAdminPassword) {
-        $adminPassword = $existingInstallerCredentials.postgresAdminPassword
-    } elseif (Test-Path $bootstrapSecretPath) {
-        $adminPassword = Unprotect-DpapiText $bootstrapSecretPath
     } else {
-        $adminPassword = Read-SecretDialog "إعداد قاعدة FieldClimate" "أدخل كلمة مرور مستخدم PostgreSQL الإداري (postgres):"
-        if ([string]::IsNullOrWhiteSpace($adminPassword)) { exit 2 }
+        if ($existingInstallerCredentials -and $existingInstallerCredentials.postgresAdminUser) {
+            $PostgresAdmin = $existingInstallerCredentials.postgresAdminUser
+        } else {
+            $PostgresAdmin = Read-TextDialog "إعداد قاعدة FieldClimate" "أدخل اسم مستخدم PostgreSQL الإداري:" "postgres"
+            if ([string]::IsNullOrWhiteSpace($PostgresAdmin)) { throw "اسم مستخدم PostgreSQL الإداري مطلوب." }
+        }
+
+        if ($existingInstallerCredentials -and $existingInstallerCredentials.postgresAdminPassword) {
+            $adminPassword = $existingInstallerCredentials.postgresAdminPassword
+        } elseif (Test-Path $bootstrapSecretPath) {
+            $adminPassword = Unprotect-DpapiText $bootstrapSecretPath
+        } else {
+            $adminPassword = Read-SecretDialog "إعداد قاعدة FieldClimate" "أدخل كلمة مرور مستخدم PostgreSQL الإداري ($PostgresAdmin):"
+            if ([string]::IsNullOrWhiteSpace($adminPassword)) { exit 2 }
+        }
     }
 
     try {
         Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "select 1") | Out-Null
     } catch {
-        $adminPassword = Read-SecretDialog "إعادة التحقق من PostgreSQL" "تعذر استخدام كلمة المرور المحفوظة. أدخل كلمة مرور مستخدم PostgreSQL الإداري الحالية:"
+        $adminPassword = Read-SecretDialog "إعادة التحقق من PostgreSQL" "تعذر استخدام كلمة المرور المحفوظة. أدخل كلمة مرور مستخدم PostgreSQL الإداري ($PostgresAdmin):"
         if ([string]::IsNullOrWhiteSpace($adminPassword)) { throw "لم يتم توفير كلمة مرور PostgreSQL الإدارية." }
         Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "select 1") | Out-Null
     }
