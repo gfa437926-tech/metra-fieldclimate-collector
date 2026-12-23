@@ -107,27 +107,50 @@ def parse_timestamp(value):
 
 def extract_records(payload: Any) -> list[dict]:
     records = []
-    if isinstance(payload, dict) and isinstance(payload.get("dates"), list) and isinstance(payload.get("data"), list):
+    if isinstance(payload, dict) and isinstance(payload.get("dates"), list):
+        raw_sensors = payload.get("data")
+        if isinstance(raw_sensors, dict):
+            sensors = []
+            for sensor_code, descriptor in raw_sensors.items():
+                if isinstance(descriptor, dict):
+                    normalized = dict(descriptor)
+                    normalized.setdefault("code", sensor_code)
+                    sensors.append(normalized)
+        elif isinstance(raw_sensors, list):
+            sensors = raw_sensors
+        else:
+            sensors = []
+
         for index, raw_date in enumerate(payload["dates"]):
             stamp = parse_timestamp(raw_date)
             if stamp is None:
                 continue
             measurements = {}
-            for sensor in payload["data"]:
+            for sensor in sensors:
                 if not isinstance(sensor, dict):
                     continue
                 series = sensor.get("values")
                 if not isinstance(series, dict) or not series:
                     series = sensor.get("aggr")
+                if not isinstance(series, dict) or not series:
+                    series = sensor.get("vals")
                 if not isinstance(series, dict):
                     continue
-                values = {str(aggregation): items[index] for aggregation, items in series.items()
-                          if isinstance(items, list) and index < len(items) and items[index] is not None}
+                values = {
+                    str(aggregation): items[index]
+                    for aggregation, items in series.items()
+                    if isinstance(items, list)
+                    and index < len(items)
+                    and items[index] is not None
+                }
                 if values:
                     key = str(sensor.get("code") or sensor.get("name") or sensor.get("ch") or "sensor")
                     measurements[key] = {
-                        "name": sensor.get("name"), "unit": sensor.get("unit"),
-                        "code": sensor.get("code"), "channel": sensor.get("ch"), "values": values
+                        "name": sensor.get("name"),
+                        "unit": sensor.get("unit"),
+                        "code": sensor.get("code"),
+                        "channel": sensor.get("ch"),
+                        "values": values,
                     }
             if measurements:
                 records.append({"recorded_at": stamp, "measurements": measurements})
