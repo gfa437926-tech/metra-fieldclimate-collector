@@ -39,6 +39,14 @@ The local runtime does not depend on Supabase, SQLite, Docker, or Render.
 - Windows Start Menu backup and safe restore-to-new-database verification tools.
 - Android 5+ APK and Google Platform-Tools are included in the Windows installer workflow. Device selection and USB reverse forwarding are implemented.
 
+## Newly added manual synchronization path
+
+- Flutter exposes `POST /api/v1/sync` through its local API client.
+- The API database role has INSERT permission on `sync_requests.requested_by` only; it cannot read queue rows or write observations.
+- The worker polls every 10 seconds, claims one queued request with `FOR UPDATE SKIP LOCKED`, records outcome, and requeues a request left processing for more than 30 minutes.
+- A partial unique index permits only one queued/processing request at a time.
+- Unit and integration tests cover 202/409 API responses, role boundaries, stale recovery, claim, and completion. The latest CI run for these new tests is pending verification.
+
 ## Verified CI results
 
 | Area | Run | Result |
