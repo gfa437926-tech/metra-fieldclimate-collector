@@ -32,7 +32,7 @@ The installer requires internet access only when no existing PostgreSQL service 
 - If ADB is already installed and an Android device is connected by USB during setup, the installer attempts `adb reverse tcp:5187 tcp:5187`.
 - The Android client uses `http://localhost:5187` for USB reverse forwarding.
 
-## Uninstall behavior
+## Backup and restore\n\n- The Start Menu includes a PostgreSQL custom-format backup shortcut. It uses the schema-owner login and prompts for an output file.\n- The restore shortcut validates a selected backup, creates a new uniquely named verification database, restores into it, applies the runtime grants, and tests a read through the API role. It never drops or overwrites the live `fieldclimate_local` database.\n- A partially restored verification database is intentionally left in place for inspection rather than being automatically deleted.\n\n## Uninstall behavior
 
 Uninstall removes the FieldClimate scheduled tasks and encrypted app configuration/logs. It deliberately preserves the PostgreSQL service and `fieldclimate_local` database to prevent accidental deletion of collected observations. PostgreSQL itself is not automatically uninstalled.
 
