@@ -271,6 +271,7 @@ try {
         apiPassword = $apiPassword
         workerPassword = $workerPassword
         postgresHost = $PostgresHost
+        postgresAdminUser = $PostgresAdmin
         postgresPort = $PostgresPort
         postgresAdminUser = $PostgresAdmin
         psqlPath = $psqlPath
