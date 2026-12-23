@@ -27,6 +27,7 @@ The installer requires internet access only when no existing PostgreSQL service 
 
 ## Application startup
 
+- The Flutter client includes an interactive station map. OpenStreetMap tiles are loaded from the network and attributed visibly; the map itself requires internet access even though FieldClimate observations remain local. The tile URL can be changed at build time with `FIELDCLIMATE_MAP_TILE_URL` to use an approved tile provider.
 - The installer bundles Flutter Web assets under the .NET API `wwwroot` folder. Open `http://127.0.0.1:5187/` on the same computer to use the browser client; the API and web app share one loopback origin.
 - The Flutter Android build is configured for minimum SDK API 21 (Android 5.0).
 
