@@ -6,54 +6,59 @@
 
 ## Scope
 
-This repository is being prepared as a standalone FieldClimate / METOS monitoring application:
+Standalone FieldClimate / METOS monitoring application:
 
-- Flutter client for Android, Windows, web, and iOS.
+- Flutter clients for Android, Windows, web, and iOS.
 - .NET 10 local API.
 - PostgreSQL database `fieldclimate_local`.
 - Python OAuth synchronization worker.
-- Windows installer.
+- Windows installer and maintenance tools.
 
-The local runtime does not depend on Supabase, SQLite, Docker, or Render.
+The runtime path does not depend on Supabase, SQLite, Docker, or Render.
 
 ## Implemented
 
-- PostgreSQL schema for stations, readings, synchronization runs, synchronization state, and migration history.
-- Idempotent station and reading upserts.
-- Parser support for list-shaped and dictionary-shaped sensor data.
-- OAuth token expiry handling and bounded retry for HTTP 429, 5xx, timeout, and transport failures.
-- .NET endpoints for health, station search/pagination, readings/date filters, and sync history.
-- Flutter Arabic RTL client with connection settings, station search, hourly/daily readings, and sync history.
-- Windows bootstrap scripts that request credentials through Windows dialogs, encrypt application configuration with DPAPI, create the dedicated local database/login, and register per-user startup tasks.
-- CI workflows for Python/PostgreSQL, .NET/PostgreSQL integration, Flutter platform builds, and Windows installer packaging.
+- PostgreSQL schema for stations, readings, sync runs, sync state, and migration history.
+- Idempotent station and reading upserts; parser handles list and dictionary sensor data.
+- OAuth token refresh/expiry and bounded retry for 401, 429, 5xx, timeouts, and transport failures.
+- Separate PostgreSQL logins:
+  - `fieldclimate_app`: schema owner/migration account.
+  - `fieldclimate_api`: column-level SELECT only.
+  - `fieldclimate_worker`: SELECT/INSERT/UPDATE on runtime data tables; no access to migration history.
+- .NET API endpoints for health, station search/pagination, readings/date filters, and synchronization history.
+- Flutter Arabic RTL app with connection settings, station search, hourly/daily readings, and sync history.
+- Windows bootstrap that detects an existing PostgreSQL service without upgrading it, or downloads a pinned EDB installer, verifies SHA-256 and Authenticode signature, and installs a dedicated PostgreSQL instance when none exists.
+- Bootstrap preflight that refuses to take over occupied or unrecognized databases/roles.
+- Split DPAPI configurations: API-only, worker-only, and installer-only credentials.
+- Windows Start Menu backup and non-destructive restore-to-new-database verification utilities.
 
-## Verified CI
+## Verified CI results
 
-| Area | Latest observed result |
-|---|---|
-| Python worker tests and PostgreSQL schema | Passed — run `51345785182` |
-| .NET build and PostgreSQL API integration | Passed — run `51344479111` |
-| Android APK and Flutter web build | Passed — run `51344712478` |
-| Windows desktop build | Passed — run `51344712478` |
-| iOS unsigned compile | Passed — run `51344561430`; a newer run is pending |
-| Windows installer compilation | In progress — run `51346041942` |
+| Area | Run | Result |
+|---|---:|---|
+| PostgreSQL schema, parser tests, role grants | `51348102791` | Passed |
+| .NET build and API integration using read-only API login | `51348207520` | Passed |
+| Earlier Flutter Android APK, web, and Windows builds | `51344712478` | Passed |
+| Earlier unsigned iOS compile | `51344561430` | Passed |
+| Latest installer packaging and PowerShell validation | `51349655691` | In progress at last check |
+| Latest custom backup/restore CI test | New run triggered by workflow change | Pending verification |
 
-CI artifacts are temporary GitHub Actions artifacts and expire after their configured retention period.
+Earlier build artifacts are temporary CI artifacts and expire after their configured retention period.
 
-## Outstanding work / limitations
+## Remaining verification and limitations
 
-1. The current Windows installer requires PostgreSQL to be installed already. Automatic PostgreSQL installation is not included yet.
-2. The installer and bootstrap scripts still need execution testing on a clean Windows machine with a real PostgreSQL service.
-3. The API and worker currently share one dedicated database login. Separate read-only API and write-capable worker roles remain a security-hardening task.
-4. Real FieldClimate OAuth and data synchronization have not yet been verified with live account credentials.
-5. Android USB forwarding is attempted only when ADB and a connected device are already available during setup. Physical-device testing remains outstanding.
-6. LAN access is not enabled; the API remains loopback-bound. Do not expose it to a LAN until authentication is implemented.
-7. The iOS output is unsigned; no signed IPA or App Store package is produced.
-8. Backup/restore and upgrade/rollback tests on an actual Windows PostgreSQL installation remain outstanding.
+1. Automatic PostgreSQL provisioning has not yet been exercised on a clean Windows 10/11 machine. CI currently checks PowerShell syntax and assembles the installer, not the live EDB installation.
+2. EDB PostgreSQL 18.7-4 requires an explicit acknowledgement of its unresolved bundled-libxml2 advisory before automatic installation. Replace the pinned package when a confirmed fixed Windows installer is available.
+3. The new backup/restore scripts and their UI need execution testing on Windows. CI is being extended to validate custom-format backup and restore into a separate database.
+4. Real FieldClimate OAuth and live station synchronization have not yet been verified using account credentials.
+5. Android USB forwarding is attempted only when ADB and a device are connected during setup. Physical-device installation and connection testing remain outstanding.
+6. LAN access is intentionally disabled; the API remains loopback-bound.
+7. iOS output is unsigned; no signed IPA or App Store package is produced.
+8. The installer preserves PostgreSQL and collected data on uninstall; it does not remove the PostgreSQL service or database.
 
 ## Change control
 
-- Work remains on the feature branch.
-- No merge to `main` has been performed.
-- No production PostgreSQL database has been modified.
-- Do not describe this branch or its artifacts as a fully tested production release until the outstanding items above are completed.
+- All work remains on this feature branch.
+- No merge to the default branch has been performed.
+- No live user PostgreSQL database has been modified.
+- Do not treat generated CI artifacts as a production release until the Windows, live API, backup/restore, and physical-device tests are complete.
