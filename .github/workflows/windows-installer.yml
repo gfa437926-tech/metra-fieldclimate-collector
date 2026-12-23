@@ -43,6 +43,7 @@ jobs:
           flutter pub get
           flutter analyze --fatal-infos --fatal-warnings
           flutter build windows --release
+          flutter build web --release
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -79,8 +80,10 @@ jobs:
       - name: Assemble installer payload
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path payload/desktop, payload/worker, payload/database/postgresql, payload/installer | Out-Null
+          New-Item -ItemType Directory -Force -Path payload/desktop, payload/api/wwwroot, payload/worker, payload/database/postgresql, payload/installer | Out-Null
           Copy-Item client/build/windows/x64/runner/Release/* payload/desktop -Recurse -Force
+          Copy-Item client/build/web/* payload/api/wwwroot/ -Recurse -Force
+          if (-not (Test-Path payload/api/wwwroot/index.html)) { throw "Flutter web index.html is missing." }
           Copy-Item dist/fieldclimate-sync-worker.exe payload/worker/ -Force
           Copy-Item database/postgresql/*.sql payload/database/postgresql/ -Force
           Copy-Item installer/windows/*.ps1 payload/installer/ -Force
