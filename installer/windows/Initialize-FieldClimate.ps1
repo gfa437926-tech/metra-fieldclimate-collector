@@ -304,6 +304,19 @@ try {
         Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "select 1") | Out-Null
     }
 
+    $serverVersionOutput = Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @(
+        "-t", "-A", "-c", "SHOW server_version_num"
+    )
+    $serverVersionText = ($serverVersionOutput -join "").Trim()
+    $serverVersionNumber = 0
+    if (-not [int]::TryParse($serverVersionText, [ref]$serverVersionNumber)) {
+        throw "تعذر تحديد إصدار خادم PostgreSQL الحالي؛ لم يتم تعديل قاعدة البيانات."
+    }
+    if ($serverVersionNumber -lt 150000) {
+        $detectedMajor = [Math]::Floor($serverVersionNumber / 10000)
+        throw "يتطلب التطبيق PostgreSQL 15 أو أحدث. الخادم الحالي هو PostgreSQL $detectedMajor. لن تتم ترقية الخادم أو تعديل قاعدة البيانات تلقائياً."
+    }
+
     if ($existingWorkerConfig -and $existingWorkerConfig.clientId -and $existingWorkerConfig.clientSecret) {
         $clientId = $existingWorkerConfig.clientId
         $clientSecret = $existingWorkerConfig.clientSecret
@@ -372,6 +385,7 @@ try {
         postgresHost = $PostgresHost
         postgresPort = $PostgresPort
         postgresAdminUser = $PostgresAdmin
+        postgresServerVersion = $serverVersionNumber
         psqlPath = $psqlPath
         database = "fieldclimate_local"
         apiTierName = $apiTier.Name
