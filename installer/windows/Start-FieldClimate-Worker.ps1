@@ -23,7 +23,7 @@ $env:FIELDCLIMATE_TOKEN_URL = $config.tokenUrl
 $env:FIELDCLIMATE_API_BASE = $config.apiBase
 $env:SYNC_GROUPS = "hourly,daily"
 $env:SYNC_LOOKBACK_DAYS = "30"
-$env:SYNC_INTERVAL_SECONDS = "900"
+$env:SYNC_INTERVAL_SECONDS = "7200"
 $json = $null
 $config = $null
 
