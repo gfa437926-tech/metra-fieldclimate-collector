@@ -24,14 +24,16 @@ GRANT SELECT (
     id, started_at, finished_at, status, stations_seen, readings_upserted
 ) ON fieldclimate.sync_runs TO fieldclimate_api;
 
-GRANT SELECT ON ALL TABLES IN SCHEMA fieldclimate TO fieldclimate_worker;
-GRANT INSERT, UPDATE ON ALL TABLES IN SCHEMA fieldclimate TO fieldclimate_worker;
+GRANT SELECT, INSERT, UPDATE ON
+    fieldclimate.stations,
+    fieldclimate.readings,
+    fieldclimate.sync_runs,
+    fieldclimate.sync_state
+TO fieldclimate_worker;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE fieldclimate_app IN SCHEMA fieldclimate
     REVOKE ALL ON TABLES FROM PUBLIC;
--- New tables are not automatically exposed to the API role.
--- Add explicit column-level grants in a reviewed migration when an endpoint needs them.
-ALTER DEFAULT PRIVILEGES FOR ROLE fieldclimate_app IN SCHEMA fieldclimate
-    GRANT SELECT, INSERT, UPDATE ON TABLES TO fieldclimate_worker;
+-- Future tables receive no runtime grants by default. Add only the permissions
+-- required by each reviewed migration; schema_migrations remains owner-only.
 
 COMMIT;
