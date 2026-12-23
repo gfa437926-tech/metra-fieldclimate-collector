@@ -59,6 +59,26 @@ CREATE TABLE IF NOT EXISTS fieldclimate.sync_state (
     updated_at       timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS fieldclimate.sync_requests (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    requested_at     timestamptz NOT NULL DEFAULT now(),
+    requested_by     text NOT NULL DEFAULT 'local-client',
+    status           text NOT NULL DEFAULT 'queued'
+                     CHECK (status IN ('queued', 'processing', 'succeeded', 'partial', 'failed')),
+    started_at       timestamptz,
+    finished_at      timestamptz,
+    sync_run_id      uuid REFERENCES fieldclimate.sync_runs(id) ON DELETE SET NULL,
+    error_summary    text
+);
+
+CREATE INDEX IF NOT EXISTS ix_fieldclimate_sync_requests_status_time
+    ON fieldclimate.sync_requests (status, requested_at);
+
+-- Only one manual request may be queued or processing at a time.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_fieldclimate_sync_request_active
+    ON fieldclimate.sync_requests ((1))
+    WHERE status IN ('queued', 'processing');
+
 INSERT INTO fieldclimate.schema_migrations(version)
 VALUES ('001_initial_schema')
 ON CONFLICT (version) DO NOTHING;
