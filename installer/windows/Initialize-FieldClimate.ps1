@@ -220,6 +220,7 @@ try {
         workerPassword = $workerPassword
         postgresHost = $PostgresHost
         postgresPort = $PostgresPort
+        postgresAdminUser = $PostgresAdmin
         psqlPath = $psqlPath
         database = "fieldclimate_local"
     } | ConvertTo-Json -Compress
