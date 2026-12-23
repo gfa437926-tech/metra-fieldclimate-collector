@@ -394,7 +394,7 @@ $roles$;
     }
 
     [System.Windows.Forms.MessageBox]::Show(
-        "تم إنشاء قاعدة FieldClimate المحلية وحفظ بيانات الاتصال بصورة مشفرة. سيبدأ خادما التطبيق والمزامنة عند تسجيل الدخول.",
+        "تم إنشاء قاعدة FieldClimate المحلية وحفظ بيانات الاتصال بصورة مشفرة. سيبدأ خادما التطبيق والمزامنة عند تسجيل الدخول. إذا لم يكن هاتف Android متصلاً ومصرحاً به عبر USB أثناء الإعداد، استخدم اختصار تثبيت Android من قائمة ابدأ لاحقاً.",
         "FieldClimate",
         [System.Windows.Forms.MessageBoxButtons]::OK,
         [System.Windows.Forms.MessageBoxIcon]::Information
