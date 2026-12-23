@@ -258,4 +258,6 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    import sys
+
+    asyncio.run(sync_once() if "--once" in sys.argv[1:] else main())
