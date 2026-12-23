@@ -1,10 +1,10 @@
 $ErrorActionPreference = "Stop"
-$configPath = Join-Path $env:ProgramData "FieldClimate\config.dpapi"
+$configPath = Join-Path $env:ProgramData "FieldClimate\api-config.dpapi"
 $installRoot = Split-Path $PSScriptRoot -Parent
 $logRoot = Join-Path $env:ProgramData "FieldClimate\logs"
 New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 
-if (-not (Test-Path $configPath)) { throw "FieldClimate setup configuration is missing." }
+if (-not (Test-Path $configPath)) { throw "FieldClimate API configuration is missing." }
 $encrypted = Get-Content -Raw -Path $configPath
 $secure = ConvertTo-SecureString $encrypted
 $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
@@ -16,7 +16,6 @@ try {
 }
 
 $env:ConnectionStrings__FieldClimate = $config.connectionString
-$env:FIELDCLIMATE_POSTGRES = $config.postgresDsn
 $exe = Join-Path $installRoot "api\FieldClimate.Api.exe"
 if (-not (Test-Path $exe)) { throw "FieldClimate API executable was not found." }
 Start-Process -FilePath $exe -WorkingDirectory (Join-Path $installRoot "api") -Wait -NoNewWindow -RedirectStandardOutput (Join-Path $logRoot "api.stdout.log") -RedirectStandardError (Join-Path $logRoot "api.stderr.log")
