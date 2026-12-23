@@ -165,7 +165,7 @@ class PostgresSyncParsingTests(unittest.TestCase):
         self.assertEqual(len(windows), 3)
         self.assertEqual(windows[0], (start, start + 60 * 86400))
         self.assertEqual(windows[1][0], windows[0][1] - 1)
-        self.assertEqual(windows[1][1], start + 120 * 86400 - 2)
+        self.assertEqual(windows[1][1], start + 120 * 86400 - 1)
         self.assertEqual(windows[2][0], windows[1][1] - 1)
         self.assertEqual(windows[2][1], end)
         self.assertTrue(all((right - left) <= 60 * 86400 for left, right in windows))
