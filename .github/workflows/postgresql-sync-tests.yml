@@ -132,8 +132,10 @@ jobs:
           test "$api_raw_readings" = "f"
           api_sync_insert=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.sync_requests','requested_by','INSERT')")
           test "$api_sync_insert" = "t"
-          api_sync_read=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_api','fieldclimate.sync_requests','SELECT')")
-          test "$api_sync_read" = "f"
+          api_sync_read=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.sync_requests','status','SELECT')")
+          test "$api_sync_read" = "t"
+          api_sync_private=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.sync_requests','error_summary','SELECT')")
+          test "$api_sync_private" = "f"
           worker_sync_select=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_worker','fieldclimate.sync_requests','SELECT')")
           test "$worker_sync_select" = "t"
           worker_sync_update=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_worker','fieldclimate.sync_requests','UPDATE')")
