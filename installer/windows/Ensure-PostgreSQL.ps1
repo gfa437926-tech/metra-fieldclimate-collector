@@ -155,7 +155,7 @@ if ($decision -ne [System.Windows.Forms.DialogResult]::Yes) {
 
 $port = Find-FreePostgresPort $PreferredPort
 $adminPassword = New-RandomPassword
-$serviceAccountPassword = New-RandomPassword
+$serviceAccountPassword = (New-RandomPassword) + "!"
 Protect-BootstrapPassword $adminPassword
 $serviceAccount = "fcpg_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
 $serviceName = "postgresql-x64-18-fc-" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
