@@ -317,6 +317,8 @@ try {
     $currentAccessDays = 31
     if ($existingWorkerConfig -and $existingWorkerConfig.dataAccessDays) {
         $currentAccessDays = [int]$existingWorkerConfig.dataAccessDays
+    } elseif ($existingInstallerCredentials -and $existingInstallerCredentials.apiDataAccessDays) {
+        $currentAccessDays = [int]$existingInstallerCredentials.apiDataAccessDays
     }
     $apiTier = Read-ApiTierDialog $currentAccessDays
     if (-not $apiTier) { throw "تم إلغاء اختيار طبقة API." }
@@ -368,11 +370,15 @@ try {
         apiPassword = $apiPassword
         workerPassword = $workerPassword
         postgresHost = $PostgresHost
-        postgresAdminUser = $PostgresAdmin
         postgresPort = $PostgresPort
         postgresAdminUser = $PostgresAdmin
         psqlPath = $psqlPath
         database = "fieldclimate_local"
+        apiTierName = $apiTier.Name
+        apiDataAccessDays = $apiTier.DataAccessDays
+        apiLookbackDays = $apiTier.LookbackDays
+        apiFetchChunkDays = $apiTier.FetchChunkDays
+        apiSyncIntervalSeconds = $apiTier.IntervalSeconds
     } | ConvertTo-Json -Compress
     Protect-DpapiText $pendingInstallerCredentialsPath $pendingInstallerCredentials
     $pendingInstallerCredentials = $null
@@ -475,8 +481,14 @@ $roles$;
         workerPassword = $workerPassword
         postgresHost = $PostgresHost
         postgresPort = $PostgresPort
+        postgresAdminUser = $PostgresAdmin
         psqlPath = $psqlPath
         database = "fieldclimate_local"
+        apiTierName = $apiTier.Name
+        apiDataAccessDays = $apiTier.DataAccessDays
+        apiLookbackDays = $apiTier.LookbackDays
+        apiFetchChunkDays = $apiTier.FetchChunkDays
+        apiSyncIntervalSeconds = $apiTier.IntervalSeconds
     } | ConvertTo-Json -Compress
 
     Protect-DpapiText $apiConfigPath $apiConfiguration
