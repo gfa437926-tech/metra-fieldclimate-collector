@@ -1,10 +1,14 @@
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
-var connectionString = builder.Configuration.GetConnectionString("FieldClimate")
-    ?? Environment.GetEnvironmentVariable("FIELDCIMATE_POSTGRES")
-    ?? throw new InvalidOperationException(
-        "Configure ConnectionStrings:FieldClimate or FIELDCIMATE_POSTGRES.");
+var configuredConnection = builder.Configuration.GetConnectionString("FieldClimate");
+var connectionString = !string.IsNullOrWhiteSpace(configuredConnection)
+    ? configuredConnection
+    : Environment.GetEnvironmentVariable("FIELDCLIMATE_POSTGRES");
+
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException(
+        "Configure ConnectionStrings:FieldClimate or FIELDCLIMATE_POSTGRES.");
 
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
 await using var dataSource = dataSourceBuilder.Build();
@@ -61,6 +65,9 @@ app.MapGet("/api/v1/stations", async (CancellationToken cancellationToken) =>
 app.MapGet("/api/v1/stations/{stationId}/readings",
     async (string stationId, string? group, int? limit, CancellationToken cancellationToken) =>
 {
+    if (group is not null && group is not ("hourly" or "daily"))
+        return Results.BadRequest(new { error = "group must be hourly or daily" });
+
     var take = Math.Clamp(limit ?? 100, 1, 1000);
     const string sql = """
         select recorded_at, group_name, measurements, fetched_at
@@ -79,11 +86,12 @@ app.MapGet("/api/v1/stations/{stationId}/readings",
     await using var reader = await command.ExecuteReaderAsync(cancellationToken);
     while (await reader.ReadAsync(cancellationToken))
     {
+        using var measurements = reader.GetFieldValue<System.Text.Json.JsonDocument>(2);
         items.Add(new
         {
             recordedAt = reader.GetFieldValue<DateTimeOffset>(0),
             group = reader.GetString(1),
-            measurements = reader.GetFieldValue<System.Text.Json.JsonDocument>(2).RootElement,
+            measurements = measurements.RootElement.Clone(),
             fetchedAt = reader.GetFieldValue<DateTimeOffset>(3)
         });
     }
