@@ -155,6 +155,7 @@ if ($decision -ne [System.Windows.Forms.DialogResult]::Yes) {
 
 $port = Find-FreePostgresPort $PreferredPort
 $adminPassword = New-RandomPassword
+$serviceAccountPassword = New-RandomPassword
 Protect-BootstrapPassword $adminPassword
 $serviceAccount = "fcpg_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
 $serviceName = "postgresql-x64-18-fc-" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
@@ -206,7 +207,7 @@ try {
         "mode=unattended"
         "unattendedmodeui=none"
         "superpassword=$adminPassword"
-        "servicepassword=$adminPassword"
+        "servicepassword=$serviceAccountPassword"
         "serviceaccount=$serviceAccount"
         "servicename=$serviceName"
         "serverport=$port"
@@ -234,6 +235,7 @@ try {
     $process.WaitForExit()
     $installerExitCode = $process.ExitCode
     $process.Dispose()
+    $serviceAccountPassword = $null
     if ($installerExitCode -ne 0) {
         throw "فشل مثبت PostgreSQL برمز خروج $installerExitCode. لم يتم تعديل أي قاعدة بيانات موجودة."
     }
