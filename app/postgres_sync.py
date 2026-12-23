@@ -558,7 +558,9 @@ def sync_window(
     now_utc: datetime,
     timezone_offset_minutes: int,
 ) -> tuple[int, int]:
-    overlap = timedelta(hours=3) if group == "hourly" else timedelta(hours=48)
+    # The 24-hour hourly overlap also covers legacy rows whose station-local
+    # epoch was stored as UTC before timezone normalization was introduced.
+    overlap = timedelta(hours=24) if group == "hourly" else timedelta(hours=48)
     references = []
     if last_recorded_at is not None:
         if last_recorded_at.tzinfo is None:
