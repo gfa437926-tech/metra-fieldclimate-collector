@@ -391,7 +391,14 @@ def sync_window(
     if last_requested_end_utc is not None:
         if last_requested_end_utc.tzinfo is None:
             last_requested_end_utc = last_requested_end_utc.replace(tzinfo=timezone.utc)
-        references.append(last_requested_end_utc.astimezone(timezone.utc))
+        last_requested_end_utc = last_requested_end_utc.astimezone(timezone.utc)
+        if last_requested_end_utc > now_utc + timedelta(minutes=30):
+            log.warning(
+                "Ignoring future synchronization cursor %s after host clock adjustment",
+                last_requested_end_utc,
+            )
+        else:
+            references.append(last_requested_end_utc)
 
     if references:
         start_utc = max(references) - overlap
