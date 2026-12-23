@@ -6,7 +6,7 @@
 
 - **Flutter**: عميل Android 5.0+ وWindows والويب وiOS.
 - **.NET 10**: API محلية لقراءة المحطات والقياسات وسجل المزامنة.
-- **PostgreSQL**: قاعدة مستقلة باسم `fieldclimate_local` ومخطط `fieldclimate`.
+- **PostgreSQL**: قاعدة مستقلة باسم `fieldclimate_local` ومخطط `fieldclimate`. الحد الأدنى المدعوم PostgreSQL 15؛ لا يرقّي المثبت خادماً أقدم تلقائياً.
 - **Python worker**: مزامنة بيانات المحطات والقراءات من FieldClimate API باستخدام OAuth 2.0 من جهة الخادم فقط.
 
 لا يعتمد مسار التشغيل المحلي على Supabase أو SQLite أو Docker أو Render. لا تُضمّن مفاتيح OAuth أو كلمات مرور قاعدة البيانات داخل Flutter أو ملفات الويب أو APK.
