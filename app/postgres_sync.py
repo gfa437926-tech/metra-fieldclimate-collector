@@ -308,6 +308,28 @@ async def resolve_station_timezone(
     return offset, metadata
 
 
+def parser_should_hold_cursor(payload: Any, records: list[dict]) -> bool:
+    """Return True when a non-empty provider response had no parseable readings.
+
+    Holding the cursor in this case avoids silently skipping data after a provider
+    response shape changes or a parser misses a newly introduced sensor format.
+    """
+    if records or payload is None:
+        return False
+    if isinstance(payload, dict):
+        dates = payload.get("dates")
+        if isinstance(dates, list):
+            return len(dates) > 0
+        for key in ("data", "items", "result"):
+            value = payload.get(key)
+            if isinstance(value, list):
+                return len(value) > 0
+        return bool(payload)
+    if isinstance(payload, list):
+        return len(payload) > 0
+    return True
+
+
 def latest_readings_by_group(station_id: str) -> dict[str, datetime]:
     with psycopg.connect(config.POSTGRES_DSN) as connection:
         with connection.cursor() as cursor:
@@ -472,6 +494,11 @@ async def sync_once():
                         f"/data/{quote(station['station_id'], safe='')}/{group}/from/{start}/to/{end}"
                     )
                     records = extract_records(payload, offset)
+                    if parser_should_hold_cursor(payload, records):
+                        raise ValueError(
+                            "FieldClimate returned a non-empty response but no records were parsed; "
+                            "the sync cursor was not advanced to prevent data loss."
+                        )
                     fetched_at = datetime.now(timezone.utc)
                     rows = [{
                         "station_id": station["station_id"],
