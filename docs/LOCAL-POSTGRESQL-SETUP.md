@@ -35,7 +35,7 @@ If the detected PostgreSQL instance cannot safely host the dedicated database, s
 - EDB's discussion of revision 18.7-4 states that it bundles libxml2 2.15.4 without a backport for CVE-2026-137068 and that EDB could not confirm whether the vulnerability applies to PostgreSQL server/tools. Review this advisory and replace the pinned package when a confirmed fixed Windows build is available.
 - API access is restricted to an explicit column allowlist. Raw station metadata, raw provider payloads, and synchronization error summaries are not granted to the API role.
 - Keep raw provider payloads private; expose normalized authorized fields only.
-- Protect generated secrets using Windows DPAPI or an equivalent OS credential store.
+- Protect generated secrets using Windows DPAPI or an equivalent OS credential store. The API runtime configuration contains only its read-only connection string; the worker configuration contains only its write-capable DSN and OAuth secrets; installer-only credentials are stored separately and are not loaded by either application process.
 - Provide backup/restore for the dedicated database without exporting secrets in plain text.
 
 ## Migration
@@ -51,4 +51,4 @@ The initial schema is `database/postgresql/001_initial_schema.sql`. Apply it onl
 - A manual sync records its outcome in `fieldclimate.sync_runs`.
 - Repeated syncs do not duplicate readings.
 - The API returns station and reading data from PostgreSQL.
-- Backup can be restored into a separate verification database.
+- Backup uses PostgreSQL custom format and can be restored into a separately named verification database. The restore utility must not drop or overwrite the live database.
