@@ -73,7 +73,16 @@ function Get-ServicePostgresDetails($Service) {
     }
 }
 
-$services = @(Get-Service | Where-Object { $_.Name -like "postgresql*" } | Sort-Object Name -Descending)
+if (Get-Process -Name "postgres" -ErrorAction SilentlyContinue) {
+    throw "تم العثور على عملية PostgreSQL دون خدمة Windows معروفة. أوقفنا الإعداد لتجنب إنشاء خادم ثانٍ دون فحص."
+}
+
+$serviceRecords = @(Get-CimInstance Win32_Service | Where-Object {
+    $_.Name -like "postgresql*" -or $_.PathName -match '(?i)pg_ctl\.exe|postgres\.exe'
+})
+$services = @($serviceRecords | ForEach-Object {
+    Get-Service -Name $_.Name -ErrorAction SilentlyContinue
+} | Where-Object { $_ } | Sort-Object Name -Descending)
 if ($services.Count -gt 0) {
     $service = $services | Where-Object { $_.Status -eq "Running" } | Select-Object -First 1
     if (-not $service) {
@@ -96,6 +105,16 @@ if ($services.Count -gt 0) {
 # No PostgreSQL Windows service exists. Install a pinned EDB PostgreSQL 18 package.
 $port = Find-FreePostgresPort $PreferredPort
 $adminPassword = New-RandomPassword
+$serviceAccount = "fieldclimate_pgsvc_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
+$serviceName = "postgresql-x64-18-fc-" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
+$installPrefix = Join-Path $env:ProgramFiles "FieldClimate\PostgreSQL\18"
+$dataDirectory = Join-Path $env:ProgramData "FieldClimate\PostgreSQL\18\data"
+if (Test-Path $installPrefix) {
+    throw "مجلد PostgreSQL الخاص بالتطبيق موجود مسبقاً دون خدمة معروفة؛ أوقفنا التثبيت لحماية الملفات الموجودة."
+}
+if (Test-Path $dataDirectory) {
+    throw "مجلد بيانات PostgreSQL الخاص بالتطبيق موجود مسبقاً دون خدمة معروفة؛ يلزم فحصه قبل التثبيت."
+}
 $workRoot = Join-Path $env:ProgramData ("FieldClimate\postgres-bootstrap-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $workRoot | Out-Null
 
@@ -114,7 +133,7 @@ try {
         )
         $acl.AddAccessRule($rule)
     }
-    $directory.SetAccessControl($acl)
+    Set-Acl -Path $workRoot -AclObject $acl
 
     $installerPath = Join-Path $workRoot "postgresql-$PostgresInstallerVersion-windows-x64.exe"
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -137,7 +156,11 @@ try {
         "unattendedmodeui=none"
         "superpassword=$adminPassword"
         "servicepassword=$adminPassword"
+        "serviceaccount=$serviceAccount"
+        "servicename=$serviceName"
         "serverport=$port"
+        "prefix=$installPrefix"
+        "datadir=$dataDirectory"
         "disable-components=pgAdmin,stackbuilder"
         "install_runtimes=1"
         "enable_acledit=1"
@@ -162,7 +185,6 @@ try {
         throw "فشل مثبت PostgreSQL برمز خروج $installerExitCode. لم يتم تعديل أي قاعدة بيانات موجودة."
     }
 
-    $serviceName = "postgresql-x64-$PostgresMajor"
     $installedService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
     if (-not $installedService) {
         $installedService = Get-Service | Where-Object { $_.Name -like "postgresql*" } |
@@ -179,11 +201,7 @@ try {
         $installedService.WaitForStatus("Running", [TimeSpan]::FromSeconds(90))
     }
 
-    $psqlPath = Join-Path $env:ProgramFiles "PostgreSQL\$PostgresMajor\bin\psql.exe"
-    if (-not (Test-Path $psqlPath)) {
-        $psqlPath = Get-ChildItem (Join-Path $env:ProgramFiles "PostgreSQL") -Filter "psql.exe" -Recurse -ErrorAction SilentlyContinue |
-            Select-Object -First 1 -ExpandProperty FullName
-    }
+    $psqlPath = Join-Path $installPrefix "bin\psql.exe"
     if (-not $psqlPath) {
         throw "تم تثبيت PostgreSQL لكن لم يتم العثور على أداة psql."
     }
