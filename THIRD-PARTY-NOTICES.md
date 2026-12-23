@@ -26,3 +26,12 @@ PostgreSQL and bundled third-party libraries remain subject to their respective 
 ## Runtime and build dependencies
 
 The application also uses Flutter/Dart, .NET/Npgsql, Python, psycopg, httpx, PyInstaller, and other dependencies listed in the package manifests. Each component remains subject to its upstream license. Review the dependency manifests and the licenses distributed with each release before redistributing the application.
+
+## Flutter map libraries
+
+- `flutter_map` 8.4.0 — BSD 3-Clause license.
+- `latlong2` 0.10.1 — Apache License 2.0.
+
+The map displays OpenStreetMap contributors attribution. The default raster tile source is `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, which is a best-effort public service and not part of the application runtime. The application requests only visible map tiles and relies on the map library's default local/browser caching; it does not prefetch or bulk-download map areas. Operators may configure another compliant tile provider using `FIELDCLIMATE_MAP_TILE_URL`.
+
+OpenStreetMap tile usage policy: https://operations.osmfoundation.org/policies/tiles/
