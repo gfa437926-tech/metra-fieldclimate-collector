@@ -21,7 +21,7 @@ The local runtime does not depend on Supabase, SQLite, Docker, or Render.
 - PostgreSQL schema for stations, readings, sync runs, sync cursors, migration history, and manual sync requests.
 - Idempotent station/reading upserts and parser support for list- and map-shaped sensor payloads.
 - Station timezone offset handling, UTC normalization, seven-day timezone cache, incremental hourly/daily request windows, and per-station/per-group request cursors.
-- Historical data pulls are split into sequential windows of no more than 60 days. Shared boundary seconds are safe because readings are uniquely keyed; the cursor advances only after the full group range succeeds.
+- Historical data pulls are split into sequential windows of no more than 60 days, with a one-second overlap between adjacent requests to avoid boundary gaps even if provider bounds are exclusive. Readings are uniquely keyed, and the cursor advances only after the full group range succeeds.
 - Cursor protection: non-empty unparseable provider responses do not advance the cursor; future legacy reading/cursor timestamps are ignored after clock changes.
 - Configurable initial history access based on the selected FieldClimate API tier: Tier 1 (31 days), Tier 2 (365 days), or Tier 3 (full history, client capped at 100 years).
 - Default scheduled synchronization every two hours (24 hourly/daily data requests per device per day, before occasional metadata refresh and retries), leaving headroom under the basic published quota.
