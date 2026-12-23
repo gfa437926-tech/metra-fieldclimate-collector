@@ -6,6 +6,7 @@ os.environ.setdefault("FIELDCLIMATE_CLIENT_ID", "unit-test-client")
 os.environ.setdefault("FIELDCLIMATE_CLIENT_SECRET", "unit-test-secret")
 os.environ.setdefault("FIELDCLIMATE_POSTGRES", "postgresql://test:test@127.0.0.1:5432/test")
 
+from app import config
 from app.postgres_sync import (as_list, extract_records, parser_should_hold_cursor, parse_timestamp, parse_timezone_offset, station_payload, sync_window)
 
 
@@ -148,6 +149,12 @@ class PostgresSyncParsingTests(unittest.TestCase):
         self.assertFalse(parser_should_hold_cursor({"dates": [], "data": []}, []))
         self.assertFalse(parser_should_hold_cursor(None, []))
         self.assertFalse(parser_should_hold_cursor({"dates": [1_700_000_000]}, [{"recorded_at": datetime(2026, 12, 23, tzinfo=timezone.utc)}]))
+
+
+    def test_default_lookback_never_exceeds_configured_subscription_window(self):
+        self.assertGreaterEqual(config.DATA_ACCESS_DAYS, 1)
+        self.assertGreaterEqual(config.LOOKBACK_DAYS, 1)
+        self.assertLessEqual(config.LOOKBACK_DAYS, config.DATA_ACCESS_DAYS)
 
     def test_extract_records_ignores_invalid_timestamps(self):
         self.assertEqual(extract_records([{"timestamp": "not-a-date"}]), [])
