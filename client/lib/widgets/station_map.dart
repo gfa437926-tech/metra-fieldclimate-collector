@@ -4,6 +4,11 @@ import 'package:latlong2/latlong.dart';
 
 import '../models.dart';
 
+const _mapTileUrl = String.fromEnvironment(
+  'FIELDCLIMATE_MAP_TILE_URL',
+  defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+);
+
 /// Interactive map of FieldClimate stations.
 ///
 /// Map tiles are fetched only for the viewport currently being viewed.
@@ -152,7 +157,7 @@ class StationMap extends StatelessWidget {
               ),
               children: [
                 TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  urlTemplate: _mapTileUrl,
                   userAgentPackageName: 'app.fieldclimate.fieldclimate_app',
                 ),
                 MarkerLayer(markers: markers),
