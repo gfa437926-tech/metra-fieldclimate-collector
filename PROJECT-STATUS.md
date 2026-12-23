@@ -34,6 +34,7 @@ The local runtime does not depend on Supabase, SQLite, Docker, or Render.
 - .NET endpoints for health, station search/pagination, readings/date filters, sync history, enqueueing manual requests, and reading approved request status fields.
 - Production API has no cross-origin browser access by default; development origins are isolated in Development settings.
 - Flutter Arabic RTL client with connection settings, station search, hourly/daily readings, selectable sensor time-series chart, interactive station map, and manual sync status polling.
+- Flutter unwraps the actual sensor entries from the PostgreSQL measurement envelope (`measurements.values`) and retains compatibility with older direct sensor maps; widget/model tests cover both payload shapes.
 - OpenStreetMap attribution is displayed; map tile URL is configurable at build time and map tiles require internet.
 - Windows bootstrap detects and reuses a PostgreSQL service without upgrading it, or installs a pinned EDB package after SHA-256/signature verification and explicit security acknowledgement.
 - Bootstrap refuses occupied/unrecognized databases and ambiguous PostgreSQL services.
@@ -54,6 +55,11 @@ The local runtime does not depend on Supabase, SQLite, Docker, or Render.
 
 | Area | Run | Result |
 |---|---:|---|
+| Flutter latest Android 5+ APK, model envelope tests, Windows Desktop, web | `51372289583` | Android/Windows/web jobs passed; iOS unsigned compile still queued at last check |
+| Latest APK artifact with sensor envelope fix | `51372289599` | APK build passed and artifact uploaded; Windows installer package still running |
+
+| Area | Run | Result |
+|---|---:|---|
 | PostgreSQL schema, parser/timezone tests, chunked-history tests, stale-grant cleanup, role boundaries, manual queue, custom backup and restore | `51367799562` | Passed |
 | .NET build and API integration with read-only API role, safe manual request status, and production CORS check | `51366440678` | Passed |
 | Flutter analyze/tests, Android APK, web build, Windows desktop build, unsigned iOS compile | `51366509394` | Passed |
@@ -62,6 +68,17 @@ The local runtime does not depend on Supabase, SQLite, Docker, or Render.
 | Corrected Windows installer pipeline | `51369632107` | Running at last check |
 
 ## Available build artifact
+
+Latest APK after sensor-payload mapping fix:
+- [Android APK ZIP](https://api.github.com/repos/gfa437926-tech/metra-fieldclimate-collector/actions/artifacts/17680695060/zip)
+- Expires **2027-01-06 15:47 UTC**.
+
+Latest standalone Windows Desktop build:
+- [Windows Desktop ZIP](https://api.github.com/repos/gfa437926-tech/metra-fieldclimate-collector/actions/artifacts/17677904621/zip)
+- Expires **2027-01-06 15:42 UTC**.
+
+The Windows installer run containing these updated client assets is still building; do not substitute the previous installer artifact for the updated one.
+
 
 The latest Android APK built by the installer pipeline:
 
