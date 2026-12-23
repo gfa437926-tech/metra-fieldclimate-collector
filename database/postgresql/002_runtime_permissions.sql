@@ -26,20 +26,8 @@ GRANT INSERT, UPDATE ON ALL TABLES IN SCHEMA fieldclimate TO fieldclimate_worker
 
 ALTER DEFAULT PRIVILEGES FOR ROLE fieldclimate_app IN SCHEMA fieldclimate
     REVOKE ALL ON TABLES FROM PUBLIC;
-ALTER DEFAULT PRIVILEGES FOR ROLE fieldclimate_app IN SCHEMA fieldclimate
-    GRANT SELECT (
-        station_id, station_name, latitude, longitude, altitude_m,
-        first_seen_at, last_synced_at
-    ) ON TABLES TO fieldclimate_api;
-ALTER DEFAULT PRIVILEGES FOR ROLE fieldclimate_app IN SCHEMA fieldclimate
-    GRANT SELECT (
-        station_id, station_name, recorded_at, group_name,
-        latitude, longitude, altitude_m, measurements, fetched_at
-    ) ON TABLES TO fieldclimate_api;
-ALTER DEFAULT PRIVILEGES FOR ROLE fieldclimate_app IN SCHEMA fieldclimate
-    GRANT SELECT (
-        id, started_at, finished_at, status, stations_seen, readings_upserted
-    ) ON TABLES TO fieldclimate_api;
+-- New tables are not automatically exposed to the API role.
+-- Add explicit column-level grants in a reviewed migration when an endpoint needs them.
 ALTER DEFAULT PRIVILEGES FOR ROLE fieldclimate_app IN SCHEMA fieldclimate
     GRANT SELECT, INSERT, UPDATE ON TABLES TO fieldclimate_worker;
 
