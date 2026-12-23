@@ -185,6 +185,43 @@ app.MapPost("/api/v1/sync", async (CancellationToken cancellationToken) =>
     }
 });
 
+app.MapGet("/api/v1/sync/requests", async (
+    int? limit,
+    CancellationToken cancellationToken) =>
+{
+    var take = Math.Clamp(limit ?? 10, 1, 50);
+    const string sql = """
+        select id, requested_at, status, started_at, finished_at, sync_run_id
+        from fieldclimate.sync_requests
+        order by requested_at desc
+        limit @take;
+        """;
+
+    var items = new List<object>();
+    await using var command = dataSource.CreateCommand(sql);
+    command.Parameters.AddWithValue("take", take);
+    await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+    while (await reader.ReadAsync(cancellationToken))
+    {
+        items.Add(new
+        {
+            id = reader.GetGuid(0),
+            requestedAt = reader.GetFieldValue<DateTimeOffset>(1),
+            status = reader.GetString(2),
+            startedAt = reader.IsDBNull(3)
+                ? (DateTimeOffset?)null
+                : reader.GetFieldValue<DateTimeOffset>(3),
+            finishedAt = reader.IsDBNull(4)
+                ? (DateTimeOffset?)null
+                : reader.GetFieldValue<DateTimeOffset>(4),
+            syncRunId = reader.IsDBNull(5) ? (Guid?)null : reader.GetGuid(5)
+        });
+    }
+
+    return Results.Ok(new { items });
+});
+
 app.MapGet("/api/v1/sync/runs", async (
     int? limit,
     CancellationToken cancellationToken) =>
