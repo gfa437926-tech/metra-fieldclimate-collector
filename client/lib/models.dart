@@ -49,6 +49,16 @@ class Reading {
       );
 }
 
+/// Returns actual sensor entries, unwrapping the stored `values` envelope.
+/// Older records containing a direct sensor map remain supported.
+Map<String, dynamic> sensorMeasurements(Reading reading) {
+  final nested = reading.measurements['values'];
+  if (nested is Map) {
+    return Map<String, dynamic>.from(nested);
+  }
+  return reading.measurements;
+}
+
 double? _asDouble(dynamic value) {
   if (value is num) return value.toDouble();
   return double.tryParse(value?.toString() ?? '');
