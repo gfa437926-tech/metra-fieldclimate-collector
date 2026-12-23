@@ -13,6 +13,7 @@ try {
     $config = $json | ConvertFrom-Json
 } finally {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+    $secure.Dispose()
 }
 
 $env:FIELDCLIMATE_CLIENT_ID = $config.clientId
@@ -23,6 +24,8 @@ $env:FIELDCLIMATE_API_BASE = $config.apiBase
 $env:SYNC_GROUPS = "hourly,daily"
 $env:SYNC_LOOKBACK_DAYS = "30"
 $env:SYNC_INTERVAL_SECONDS = "900"
+$json = $null
+$config = $null
 
 $exe = Join-Path $installRoot "worker\fieldclimate-sync-worker.exe"
 if (-not (Test-Path $exe)) { throw "FieldClimate synchronization worker was not found." }
