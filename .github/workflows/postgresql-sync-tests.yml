@@ -139,6 +139,15 @@ jobs:
           worker_sync_update=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_table_privilege('fieldclimate_worker','fieldclimate.sync_requests','UPDATE')")
           test "$worker_sync_update" = "t"
           echo "Schema, uniqueness, migrations and runtime role checks passed."
+      - name: Test manual sync queue with API and worker roles
+        env:
+          FIELDCLIMATE_CLIENT_ID: unit-test-client
+          FIELDCLIMATE_CLIENT_SECRET: unit-test-secret
+          FIELDCLIMATE_SYNC_QUEUE_INTEGRATION: "1"
+          FIELDCLIMATE_POSTGRES: "postgresql://fieldclimate_worker:worker-test-password@127.0.0.1:5432/fieldclimate_local"
+          FIELDCLIMATE_WORKER_TEST_DSN: "postgresql://fieldclimate_worker:worker-test-password@127.0.0.1:5432/fieldclimate_local"
+          FIELDCLIMATE_API_TEST_DSN: "postgresql://fieldclimate_api:api-test-password@127.0.0.1:5432/fieldclimate_local"
+        run: python -m unittest discover -s tests -p "test_sync_queue.py" -v
       - name: Seed source database and create custom-format backup
         env:
           PGPASSWORD: worker-test-password
