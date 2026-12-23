@@ -380,7 +380,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           keyboardType: TextInputType.url,
           decoration: const InputDecoration(
             hintText: 'http://localhost:5187',
-            helperText: 'على الهاتف استخدم USB port forwarding أو اتصالاً شبكياً آمناً.',
+            helperText: 'على الهاتف يلزم تحويل منفذ USB من المثبّت؛ لا تستخدم اتصال LAN قبل تفعيل المصادقة.',
           ),
         ),
         actions: [
