@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,6 +27,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<Station> _stations = [];
   List<Reading> _readings = [];
   List<Map<String, dynamic>> _runs = [];
+  List<Map<String, dynamic>> _requests = [];
+  Timer? _statusTimer;
   Station? _selected;
   String _group = 'hourly';
   String? _selectedSensorKey;
@@ -43,6 +47,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   void dispose() {
+    _statusTimer?.cancel();
     _api?.close();
     _urlController.dispose();
     _searchController.dispose();
@@ -72,6 +77,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (!healthy) throw const FieldClimateApiException('الخادم غير جاهز');
       final stations = await api.stations(search: _searchController.text);
       final runs = await api.syncRuns();
+      final requests = await api.syncRequests();
       if (!mounted) {
         api.close();
         return;
@@ -82,10 +88,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _online = true;
         _stations = stations;
         _runs = runs;
+        _requests = requests;
         _selected = _stationById(_selected?.id) ??
             (stations.isEmpty ? null : stations.first);
         _busy = false;
       });
+      _statusTimer?.cancel();
+      _statusTimer = Timer.periodic(
+        const Duration(seconds: 10),
+        (_) => _refreshActivity(),
+      );
       await _loadReadings();
       final preferences = await SharedPreferences.getInstance();
       await preferences.setString('apiBaseUrl', url);
@@ -97,6 +109,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _busy = false;
         _error = error.toString();
       });
+    }
+  }
+
+  Future<void> _refreshActivity() async {
+    final api = _api;
+    if (api == null || !_online || !mounted) return;
+    try {
+      final values = await Future.wait([
+        api.syncRequests(),
+        api.syncRuns(),
+      ]);
+      if (!mounted || !identical(_api, api)) return;
+      setState(() {
+        _requests = values[0];
+        _runs = values[1];
+      });
+    } catch (_) {
+      // Keep the last visible status; the regular connection refresh reports errors.
     }
   }
 
@@ -122,6 +152,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
       );
+      await _refreshActivity();
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -559,25 +590,68 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  String _requestStatusLabel(String status) => switch (status) {
+        'queued' => 'بانتظار التنفيذ',
+        'processing' => 'قيد التنفيذ',
+        'succeeded' => 'اكتملت',
+        'partial' => 'اكتملت جزئياً',
+        'failed' => 'فشلت',
+        _ => status,
+      };
+
   Widget _syncHistory() => Card(
         child: ExpansionTile(
           title: const Text('سجل المزامنة'),
-          subtitle: Text('${_runs.length} عملية حديثة'),
-          children: _runs.isEmpty
-              ? [const ListTile(title: Text('لا يوجد سجل مزامنة بعد'))]
-              : _runs.map((run) {
-                  final status = run['status']?.toString() ?? 'unknown';
-                  return ListTile(
-                    leading: Icon(
-                      status == 'succeeded' ? Icons.check_circle : Icons.info,
-                      color: status == 'succeeded' ? Colors.green : Colors.orange,
-                    ),
-                    title: Text(status),
-                    subtitle: Text(
-                      'المحطات: ${run['stationsSeen']} | القراءات: ${run['readingsUpserted']}',
-                    ),
-                  );
-                }).toList(),
+          subtitle: Text('${_requests.length} طلبات حديثة · ${_runs.length} عمليات'),
+          children: [
+            if (_requests.isEmpty)
+              const ListTile(title: Text('لا توجد طلبات يدوية بعد'))
+            else
+              ..._requests.map((request) {
+                final status = request['status']?.toString() ?? 'unknown';
+                final requestedAt = DateTime.tryParse(
+                  request['requestedAt']?.toString() ?? '',
+                );
+                final icon = switch (status) {
+                  'queued' => Icons.schedule,
+                  'processing' => Icons.sync,
+                  'succeeded' => Icons.check_circle,
+                  'partial' => Icons.warning_amber,
+                  'failed' => Icons.error_outline,
+                  _ => Icons.info_outline,
+                };
+                final color = switch (status) {
+                  'succeeded' => Colors.green,
+                  'failed' => Colors.red,
+                  'partial' => Colors.orange,
+                  _ => Theme.of(context).colorScheme.primary,
+                };
+                return ListTile(
+                  leading: Icon(icon, color: color),
+                  title: Text(_requestStatusLabel(status)),
+                  subtitle: Text('طلب يدوي · ${_date(requestedAt)}'),
+                  dense: true,
+                );
+              }),
+            const Divider(height: 1),
+            if (_runs.isEmpty)
+              const ListTile(title: Text('لا يوجد سجل تنفيذ بعد'))
+            else
+              ..._runs.map((run) {
+                final status = run['status']?.toString() ?? 'unknown';
+                return ListTile(
+                  leading: Icon(
+                    status == 'succeeded' ? Icons.check_circle : Icons.info,
+                    color: status == 'succeeded' ? Colors.green : Colors.orange,
+                  ),
+                  title: Text(_requestStatusLabel(status)),
+                  subtitle: Text(
+                    'المحطات: ${run['stationsSeen']} | القراءات: ${run['readingsUpserted']}',
+                  ),
+                  dense: true,
+                );
+              }),
+          ],
         ),
       );
 
