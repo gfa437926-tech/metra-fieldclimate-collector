@@ -1,5 +1,5 @@
--- METRA FieldClimate local PostgreSQL schema.
--- Apply only to the dedicated metra_fieldclimate database.
+-- Standalone FieldClimate local PostgreSQL schema.
+-- Apply only to the dedicated fieldclimate_local database.
 -- This migration does not touch the METRA database.
 BEGIN;
 
