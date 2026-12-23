@@ -398,7 +398,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, String> _sensorLabels([List<Reading>? source]) {
     final result = <String, String>{};
     for (final reading in source ?? _readings) {
-      for (final entry in reading.measurements.entries) {
+      for (final entry in sensorMeasurements(reading).entries) {
         final metadata = entry.value is Map
             ? Map<String, dynamic>.from(entry.value as Map)
             : <String, dynamic>{};
@@ -426,7 +426,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final points = <_ObservationPoint>[];
     String unit = '';
     for (final reading in _readings) {
-      final raw = reading.measurements[sensorKey];
+      final raw = sensorMeasurements(reading)[sensorKey];
       if (raw is! Map) continue;
       final metadata = Map<String, dynamic>.from(raw);
       unit = metadata['unit']?.toString() ?? unit;
@@ -561,16 +561,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Text('القراءات ${_group == 'hourly' ? 'الساعية' : 'اليومية'}',
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        ..._readings.map((reading) => Card(
-              child: ExpansionTile(
-                title: Text(_date(reading.recordedAt)),
-                subtitle: Text('${reading.measurements.length} مجموعة حساس'),
-                childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                children: reading.measurements.entries
-                    .map((entry) => _measurementTile(entry.key, entry.value))
-                    .toList(),
-              ),
-            )),
+        ..._readings.map((reading) {
+          final sensors = sensorMeasurements(reading);
+          return Card(
+            child: ExpansionTile(
+              title: Text(_date(reading.recordedAt)),
+              subtitle: Text('${sensors.length} حساسات'),
+              childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              children: sensors.entries
+                  .map((entry) => _measurementTile(entry.key, entry.value))
+                  .toList(),
+            ),
+          );
+        }),
       ],
     );
   }
