@@ -13,6 +13,7 @@ foreach ($fileName in @(
     "api-config.dpapi",
     "worker-config.dpapi",
     "installer-credentials.dpapi",
+    "installer-credentials.pending.dpapi",
     "postgres-admin.bootstrap.dpapi"
 )) {
     Remove-Item (Join-Path $dataRoot $fileName) -Force
