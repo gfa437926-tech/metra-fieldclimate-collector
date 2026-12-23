@@ -1,13 +1,13 @@
-# Local PostgreSQL deployment
+# FieldClimate local PostgreSQL deployment
 
 ## Target architecture
 
-FieldClimate is installed as a local application on the Windows computer. It uses the locally installed PostgreSQL server and a dedicated database named `metra_fieldclimate`. METRA may use the same PostgreSQL server installation, but its database, credentials, schema, migrations, and data remain separate.
+FieldClimate is installed as a local application on the Windows computer. It uses the locally installed PostgreSQL server and a dedicated database named `fieldclimate_local`. The database is dedicated to FieldClimate and is not shared with any other application.
 
 The FieldClimate application consists of:
 
 - Flutter client for desktop, web, and Android.
-- .NET backend/API for local orchestration, authentication, station/readings queries, and integration with METRA.
+- .NET backend/API for local orchestration, authentication, and station/readings queries.
 - A background synchronization worker that calls the official FieldClimate API.
 - PostgreSQL database `metra_fieldclimate`, schema `fieldclimate`.
 
@@ -18,7 +18,7 @@ No Supabase, SQLite, Docker, or Render dependency is part of the target deployme
 The Windows installer is expected to:
 
 1. Detect a supported local PostgreSQL service and verify that it is reachable.
-2. If PostgreSQL is absent, install a pinned supported PostgreSQL distribution using a bundled/offline-capable installer; never silently replace or upgrade an existing METRA PostgreSQL installation.
+2. If PostgreSQL is absent, install a pinned supported PostgreSQL distribution using a bundled/offline-capable installer; never silently replace or upgrade an existing PostgreSQL installation.
 3. Create a dedicated least-privilege database role and the `metra_fieldclimate` database. Generate credentials securely and store them in the OS-protected application configuration, not in Flutter assets or source control.
 4. Apply versioned migrations from `database/postgresql` to the FieldClimate database only.
 5. Install and register the .NET API and synchronization worker as Windows services, with recovery behavior and structured logs.
@@ -26,7 +26,7 @@ The Windows installer is expected to:
 7. Offer a guided first-run screen for FieldClimate OAuth client credentials. Credentials are stored server-side only.
 8. Run an initial station discovery and synchronization, then use a configurable schedule with retry/backoff and idempotent upserts.
 
-The installer must preserve existing PostgreSQL services, databases, ports, users, and data. If the detected instance cannot safely host the new database, stop and show a clear diagnostic rather than changing METRA settings.
+The installer must preserve existing PostgreSQL services, databases, ports, users, and data. If the detected instance cannot safely host the new database, stop and show a clear diagnostic rather than changing other database settings.
 
 ## Security requirements
 
@@ -39,11 +39,11 @@ The installer must preserve existing PostgreSQL services, databases, ports, user
 
 ## Migration
 
-The initial local schema is `database/postgresql/001_initial_schema.sql`. It must be applied only to `metra_fieldclimate`. Do not run the legacy Supabase SQL files against METRA or against the new local database.
+The initial local schema is `database/postgresql/001_initial_schema.sql`. It must be applied only to `metra_fieldclimate`. Do not run legacy Supabase SQL files against the local database.
 
 ## Acceptance checks
 
-- Existing METRA database is unchanged before and after installation.
+- Other applications and databases are unchanged before and after installation.
 - PostgreSQL service is healthy and both databases can be addressed independently.
 - FieldClimate migration version is recorded and repeatable.
 - OAuth credentials are absent from client bundles and logs.
