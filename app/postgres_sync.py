@@ -340,9 +340,10 @@ def reset_stale_sync_requests() -> None:
                 UPDATE fieldclimate.sync_requests
                 SET status = 'queued',
                     started_at = NULL,
+                    lease_heartbeat_at = NULL,
                     error_summary = NULL
                 WHERE status = 'processing'
-                  AND started_at < now() - interval '30 minutes'
+                  AND COALESCE(lease_heartbeat_at, started_at) < now() - interval '30 minutes'
                 """
             )
             if cursor.rowcount:
@@ -356,7 +357,7 @@ def touch_sync_request(request_id) -> bool:
             cursor.execute(
                 """
                 UPDATE fieldclimate.sync_requests
-                SET started_at = now()
+                SET lease_heartbeat_at = now()
                 WHERE id = %s AND status = 'processing'
                 """,
                 (request_id,),
@@ -381,6 +382,7 @@ def claim_sync_request():
                 UPDATE fieldclimate.sync_requests AS request
                 SET status = 'processing',
                     started_at = now(),
+                    lease_heartbeat_at = now(),
                     finished_at = NULL,
                     error_summary = NULL
                 FROM candidate
@@ -407,6 +409,7 @@ def complete_sync_request(
                 """
                 UPDATE fieldclimate.sync_requests
                 SET status = %s,
+                    lease_heartbeat_at = NULL,
                     finished_at = now(),
                     sync_run_id = %s,
                     error_summary = %s
