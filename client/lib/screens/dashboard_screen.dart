@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api_client.dart';
 import '../models.dart';
+import '../widgets/station_map.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
@@ -170,6 +171,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
               _summaryCards(),
               const SizedBox(height: 16),
               _stationPicker(),
+              const SizedBox(height: 12),
+              StationMap(
+                stations: _stations,
+                selectedStationId: _selected?.id,
+                onStationSelected: (stationId) {
+                  setState(() => _selected = _stationById(stationId));
+                  _loadReadings();
+                },
+              ),
               const SizedBox(height: 12),
               _readingControls(),
               const SizedBox(height: 12),
