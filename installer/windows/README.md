@@ -12,7 +12,7 @@ The setup now follows a non-destructive decision path:
 4. Only when no service/process or conflicting application paths are found does it download the pinned EDB PostgreSQL 18.7-4 x64 installer.
 5. It verifies the downloaded executable's SHA-256 and Authenticode signature before running it.
 6. PostgreSQL is installed unattended into dedicated FieldClimate paths, on the first available port beginning at 5432, with a dedicated Windows service account. pgAdmin and StackBuilder are excluded.
-7. The installer creates the separate `fieldclimate_local` database and app login, then applies the versioned FieldClimate schema.
+7. Before a new server is installed, the setup displays an EDB package security note and requires the user to acknowledge it. The installer then creates the separate `fieldclimate_local` database and the distinct owner, API, and worker logins, then applies the versioned schema and runtime grants.
 8. Database administrator credentials, the application DSN, and OAuth settings are stored in a DPAPI-protected configuration file for the installing Windows user.
 
 Pinned PostgreSQL installer details:
@@ -21,6 +21,7 @@ Pinned PostgreSQL installer details:
 - URL: https://get.enterprisedb.com/postgresql/postgresql-18.7-4-windows-x64.exe
 - SHA-256: `876970DC052A2D519510D746AD71F48950257F9311EE7884B85B5002E890B714`
 - EDB release and installer discussion: https://github.com/EnterpriseDB/edb-installers/issues/852
+- EDB's discussion records that 18.7-4 includes libxml2 2.15.4 without a backport for CVE-2026-137068, and EDB did not confirm whether that issue applies to the PostgreSQL server/tools. The installer therefore asks the user to acknowledge this unresolved package-level review item.
 
 The installer requires internet access only when no existing PostgreSQL service can be reused. If download, checksum, publisher-signature, service-start, or database checks fail, setup stops and displays an error. It never falls back to an unverified download.
 
