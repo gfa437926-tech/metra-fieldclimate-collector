@@ -1,10 +1,10 @@
 $ErrorActionPreference = "Stop"
-$configPath = Join-Path $env:ProgramData "FieldClimate\config.dpapi"
+$configPath = Join-Path $env:ProgramData "FieldClimate\worker-config.dpapi"
 $installRoot = Split-Path $PSScriptRoot -Parent
 $logRoot = Join-Path $env:ProgramData "FieldClimate\logs"
 New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 
-if (-not (Test-Path $configPath)) { throw "FieldClimate setup configuration is missing." }
+if (-not (Test-Path $configPath)) { throw "FieldClimate worker configuration is missing." }
 $encrypted = Get-Content -Raw -Path $configPath
 $secure = ConvertTo-SecureString $encrypted
 $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
