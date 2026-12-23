@@ -26,4 +26,4 @@ $env:SYNC_INTERVAL_SECONDS = "900"
 
 $exe = Join-Path $installRoot "worker\fieldclimate-sync-worker.exe"
 if (-not (Test-Path $exe)) { throw "FieldClimate synchronization worker was not found." }
-Start-Process -FilePath $exe -Wait -NoNewWindow -RedirectStandardOutput (Join-Path $logRoot "worker.stdout.log") -RedirectStandardError (Join-Path $logRoot "worker.stderr.log")
+Start-Process -FilePath $exe -WorkingDirectory (Join-Path $installRoot "worker") -Wait -NoNewWindow -RedirectStandardOutput (Join-Path $logRoot "worker.stdout.log") -RedirectStandardError (Join-Path $logRoot "worker.stderr.log")
