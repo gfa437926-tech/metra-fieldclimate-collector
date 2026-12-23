@@ -51,11 +51,13 @@ app.MapGet("/api/v1/stations", async (CancellationToken cancellationToken) =>
         {
             stationId = reader.GetString(0),
             stationName = reader.IsDBNull(1) ? null : reader.GetString(1),
-            latitude = reader.IsDBNull(2) ? null : reader.GetDouble(2),
-            longitude = reader.IsDBNull(3) ? null : reader.GetDouble(3),
-            altitudeM = reader.IsDBNull(4) ? null : reader.GetDouble(4),
+            latitude = reader.IsDBNull(2) ? (double?)null : reader.GetDouble(2),
+            longitude = reader.IsDBNull(3) ? (double?)null : reader.GetDouble(3),
+            altitudeM = reader.IsDBNull(4) ? (double?)null : reader.GetDouble(4),
             firstSeenAt = reader.GetFieldValue<DateTimeOffset>(5),
-            lastSyncedAt = reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6)
+            lastSyncedAt = reader.IsDBNull(6)
+                ? (DateTimeOffset?)null
+                : reader.GetFieldValue<DateTimeOffset>(6)
         });
     }
 
