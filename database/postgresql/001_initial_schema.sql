@@ -4,6 +4,11 @@ BEGIN;
 
 CREATE SCHEMA IF NOT EXISTS fieldclimate;
 
+CREATE TABLE IF NOT EXISTS fieldclimate.schema_migrations (
+    version       text PRIMARY KEY,
+    applied_at    timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS fieldclimate.stations (
     station_id       text PRIMARY KEY,
     station_name     text,
@@ -53,6 +58,10 @@ CREATE TABLE IF NOT EXISTS fieldclimate.sync_state (
     state_value      jsonb NOT NULL,
     updated_at       timestamptz NOT NULL DEFAULT now()
 );
+
+INSERT INTO fieldclimate.schema_migrations(version)
+VALUES ('001_initial_schema')
+ON CONFLICT (version) DO NOTHING;
 
 COMMENT ON SCHEMA fieldclimate IS
     'Isolated FieldClimate/METOS data owned by the FieldClimate application.';
