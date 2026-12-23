@@ -486,6 +486,29 @@ def save_sync_cursor(station_id: str, group: str, end_utc: datetime, timezone_of
             )
 
 
+def split_time_range(start: int, end: int, chunk_days: int | None = None) -> list[tuple[int, int]]:
+    """Split provider timestamps into bounded windows with a shared boundary.
+
+    Adjacent requests share the boundary second. The database uniqueness key
+    makes a repeated boundary observation harmless while avoiding gaps when
+    provider endpoints treat the upper bound inclusively.
+    """
+    if end < start:
+        raise ValueError("end timestamp must not be earlier than start timestamp")
+    chunk_seconds = max(1, chunk_days or config.FETCH_CHUNK_DAYS) * 86400
+    windows = []
+    cursor = start
+    while cursor < end:
+        chunk_end = min(cursor + chunk_seconds, end)
+        windows.append((cursor, chunk_end))
+        if chunk_end == end:
+            break
+        cursor = chunk_end
+    if not windows:
+        windows.append((start, end))
+    return windows
+
+
 def sync_window(
     group: str,
     last_recorded_at: datetime | None,
@@ -589,42 +612,47 @@ async def sync_once():
                         now_utc,
                         offset,
                     )
-                    payload = await api.get(
-                        f"/data/{quote(station['station_id'], safe='')}/{group}/from/{start}/to/{end}"
-                    )
-                    records = extract_records(payload, offset)
-                    if parser_should_hold_cursor(payload, records):
-                        raise ValueError(
-                            "FieldClimate returned a non-empty response but no records were parsed; "
-                            "the sync cursor was not advanced to prevent data loss."
+                    group_reading_count = 0
+                    for chunk_start, chunk_end in split_time_range(start, end):
+                        payload = await api.get(
+                            f"/data/{quote(station['station_id'], safe='')}/{group}/from/{chunk_start}/to/{chunk_end}"
                         )
-                    fetched_at = datetime.now(timezone.utc)
-                    rows = [{
-                        "station_id": station["station_id"],
-                        "station_name": station["station_name"],
-                        "recorded_at": item["recorded_at"],
-                        "group_name": group,
-                        "latitude": station["latitude"],
-                        "longitude": station["longitude"],
-                        "altitude_m": station["altitude_m"],
-                        "measurements": Jsonb({
-                            "group": group,
-                            "timezone_offset_minutes": offset,
-                            "values": item["measurements"],
-                        }),
-                        "raw_data": Jsonb(item["measurements"]),
-                        "fetched_at": fetched_at,
-                    } for item in records]
-                    if rows:
-                        with psycopg.connect(config.POSTGRES_DSN) as connection:
-                            with connection.cursor() as cursor:
-                                cursor.executemany(UPSERT_READING, rows)
+                        records = extract_records(payload, offset)
+                        if parser_should_hold_cursor(payload, records):
+                            raise ValueError(
+                                "FieldClimate returned a non-empty response but no records were parsed; "
+                                "the sync cursor was not advanced to prevent data loss."
+                            )
+                        fetched_at = datetime.now(timezone.utc)
+                        rows = [{
+                            "station_id": station["station_id"],
+                            "station_name": station["station_name"],
+                            "recorded_at": item["recorded_at"],
+                            "group_name": group,
+                            "latitude": station["latitude"],
+                            "longitude": station["longitude"],
+                            "altitude_m": station["altitude_m"],
+                            "measurements": Jsonb({
+                                "group": group,
+                                "timezone_offset_minutes": offset,
+                                "values": item["measurements"],
+                            }),
+                            "raw_data": Jsonb(item["measurements"]),
+                            "fetched_at": fetched_at,
+                        } for item in records]
+                        if rows:
+                            with psycopg.connect(config.POSTGRES_DSN) as connection:
+                                with connection.cursor() as cursor:
+                                    cursor.executemany(UPSERT_READING, rows)
+                        group_reading_count += len(rows)
+                        reading_count += len(rows)
+
                     save_sync_cursor(station["station_id"], group, now_utc, offset)
                     sync_cursors[cursor_key] = now_utc
-                    reading_count += len(rows)
                     log.info(
-                        "%s %s: %d records upserted; station UTC offset=%+d minutes",
-                        station["station_id"], group, len(rows), offset,
+                        "%s %s: %d records upserted across %d bounded requests; station UTC offset=%+d minutes",
+                        station["station_id"], group, group_reading_count,
+                        len(split_time_range(start, end)), offset,
                     )
                 except Exception as exc:
                     errors.append(f"{station['station_id']}:{group}: {type(exc).__name__}: {exc}")
