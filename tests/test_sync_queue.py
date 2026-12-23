@@ -9,6 +9,7 @@ from app.postgres_sync import (
     claim_sync_request,
     complete_sync_request,
     reset_stale_sync_requests,
+    touch_sync_request,
 )
 
 
@@ -93,8 +94,27 @@ class SyncQueueIntegrationTests(unittest.TestCase):
                     (request_id,),
                 )
                 self.assertEqual(cursor.fetchone()[0], "processing")
+                cursor.execute(
+                    """
+                    UPDATE fieldclimate.sync_requests
+                    SET started_at = now() - interval '5 minutes'
+                    WHERE id = %s
+                    """,
+                    (request_id,),
+                )
+
+        self.assertTrue(touch_sync_request(request_id))
+        with psycopg.connect(self.worker_dsn) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT started_at FROM fieldclimate.sync_requests WHERE id = %s",
+                    (request_id,),
+                )
+                renewed_at = cursor.fetchone()[0]
+                self.assertGreater(renewed_at, __import__("datetime").datetime.now(__import__("datetime").timezone.utc) - __import__("datetime").timedelta(minutes=1))
 
         complete_sync_request(request_id, "succeeded")
+        self.assertFalse(touch_sync_request(request_id))
 
         with psycopg.connect(self.worker_dsn) as connection:
             with connection.cursor() as cursor:
