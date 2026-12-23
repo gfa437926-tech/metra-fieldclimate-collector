@@ -17,7 +17,7 @@ No Supabase, SQLite, Docker, or Render dependency is part of the target deployme
 
 1. Detect a supported PostgreSQL service and verify it is reachable.
 2. The current installer requires PostgreSQL to be installed already. If it is absent, stop with a clear diagnostic; automatic PostgreSQL installation is a remaining delivery item. Never silently replace or upgrade an existing PostgreSQL installation.
-3. Create a dedicated least-privilege database role and the `fieldclimate_local` database. Generate a strong credential and store it using Windows DPAPI or Windows Credential Manager.
+3. Create a dedicated database login used only by this application and the `fieldclimate_local` database. Generate a strong credential and store it using Windows DPAPI or Windows Credential Manager.
 4. Apply versioned migrations only to `fieldclimate_local`.
 5. Install and register the .NET API and synchronization worker as Windows services, with recovery behavior and structured logs.
 6. Start the Flutter desktop app and verify the local API health endpoint.
