@@ -50,6 +50,95 @@ function Read-TextDialog([string]$title, [string]$label, [string]$initialValue =
     return $value
 }
 
+function Read-ApiTierDialog([int]$CurrentDays = 31) {
+    $form = New-Object System.Windows.Forms.Form
+    $form.Text = "مستوى اشتراك FieldClimate API"
+    $form.Size = New-Object System.Drawing.Size(540, 245)
+    $form.StartPosition = "CenterScreen"
+    $form.FormBorderStyle = "FixedDialog"
+    $form.MaximizeBox = $false
+    $form.MinimizeBox = $false
+
+    $caption = New-Object System.Windows.Forms.Label
+    $caption.Text = "اختر الطبقة المفعّلة في حساب FieldClimate. الاختيار لا يغيّر الاشتراك لدى المزود:"
+    $caption.AutoSize = $true
+    $caption.Location = New-Object System.Drawing.Point(18, 18)
+    $form.Controls.Add($caption)
+
+    $combo = New-Object System.Windows.Forms.ComboBox
+    $combo.DropDownStyle = "DropDownList"
+    $combo.Location = New-Object System.Drawing.Point(18, 55)
+    $combo.Size = New-Object System.Drawing.Size(490, 28)
+    [void]$combo.Items.Add("Tier 1 — آخر 31 يوماً — حتى 48 طلباً يومياً لكل محطة")
+    [void]$combo.Items.Add("Tier 2 — آخر 365 يوماً — حتى 500 طلب يومياً لكل محطة")
+    [void]$combo.Items.Add("Tier 3 — كامل السجل — حتى 1500 طلب يومياً لكل محطة")
+    if ($CurrentDays -gt 365) {
+        $combo.SelectedIndex = 2
+    } elseif ($CurrentDays -gt 31) {
+        $combo.SelectedIndex = 1
+    } else {
+        $combo.SelectedIndex = 0
+    }
+    $form.Controls.Add($combo)
+
+    $hint = New-Object System.Windows.Forms.Label
+    $hint.Text = "سيُقسّم الجلب التاريخي تلقائياً إلى طلبات متتابعة لا تتجاوز 60 يوماً."
+    $hint.AutoSize = $true
+    $hint.Location = New-Object System.Drawing.Point(18, 98)
+    $form.Controls.Add($hint)
+
+    $ok = New-Object System.Windows.Forms.Button
+    $ok.Text = "متابعة"
+    $ok.Location = New-Object System.Drawing.Point(350, 145)
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $form.Controls.Add($ok)
+
+    $cancel = New-Object System.Windows.Forms.Button
+    $cancel.Text = "إلغاء"
+    $cancel.Location = New-Object System.Drawing.Point(430, 145)
+    $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $form.Controls.Add($cancel)
+    $form.AcceptButton = $ok
+    $form.CancelButton = $cancel
+
+    try {
+        if ($form.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
+            return $null
+        }
+        switch ($combo.SelectedIndex) {
+            0 {
+                return [pscustomobject]@{
+                    Name = "Tier 1"
+                    DataAccessDays = 31
+                    LookbackDays = 30
+                    FetchChunkDays = 31
+                    IntervalSeconds = 7200
+                }
+            }
+            1 {
+                return [pscustomobject]@{
+                    Name = "Tier 2"
+                    DataAccessDays = 365
+                    LookbackDays = 365
+                    FetchChunkDays = 60
+                    IntervalSeconds = 7200
+                }
+            }
+            2 {
+                return [pscustomobject]@{
+                    Name = "Tier 3"
+                    DataAccessDays = 36500
+                    LookbackDays = 36500
+                    FetchChunkDays = 60
+                    IntervalSeconds = 7200
+                }
+            }
+        }
+    } finally {
+        $form.Dispose()
+    }
+}
+
 function Read-SecretDialog([string]$title, [string]$label, [bool]$masked = $true) {
     $form = New-Object System.Windows.Forms.Form
     $form.Text = $title
@@ -167,6 +256,7 @@ try {
         }
     }
 
+    $apiTier = $null
     $existingWorkerConfig = $null
     if (Test-Path $workerConfigPath) {
         try {
@@ -223,6 +313,13 @@ try {
         $clientSecret = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client Secret:"
         if ([string]::IsNullOrWhiteSpace($clientSecret)) { throw "OAuth Client Secret مطلوب." }
     }
+
+    $currentAccessDays = 31
+    if ($existingWorkerConfig -and $existingWorkerConfig.dataAccessDays) {
+        $currentAccessDays = [int]$existingWorkerConfig.dataAccessDays
+    }
+    $apiTier = Read-ApiTierDialog $currentAccessDays
+    if (-not $apiTier) { throw "تم إلغاء اختيار طبقة API." }
 
     # Refuse to take over an unrelated database or an orphaned set of service roles.
     $databaseExists = Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @(
@@ -364,9 +461,10 @@ $roles$;
         clientSecret = $clientSecret
         tokenUrl = "https://oauth.fieldclimate.com/token"
         apiBase = "https://api.fieldclimate.com/v2"
-        dataAccessDays = 31
-        lookbackDays = 30
-        syncIntervalSeconds = 7200
+        dataAccessDays = $apiTier.DataAccessDays
+        lookbackDays = $apiTier.LookbackDays
+        fetchChunkDays = $apiTier.FetchChunkDays
+        syncIntervalSeconds = $apiTier.IntervalSeconds
         timezoneCacheDays = 7
     } | ConvertTo-Json -Compress
 
