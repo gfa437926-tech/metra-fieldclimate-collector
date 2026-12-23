@@ -31,13 +31,14 @@
 4. انسخ `.env.example` إلى `.env` واملأ بيانات OAuth وDSN محلياً.
 5. ثبّت المتطلبات: `python -m pip install -r requirements.txt`.
 6. شغّل اختبار التحليل: `python -m unittest discover -s tests -v`.
-7. شغّل مزامنة واحدة: `python -m app.postgres_sync` (تشغيل الخدمة المستمر سيتم تغليفه كخدمة Windows في مرحلة التثبيت).
+7. شغّل مزامنة واحدة: `python -m app.postgres_sync --once` (تشغيل الخدمة المستمر سيتم تغليفه كخدمة Windows في مرحلة التثبيت).
 
 ## API المحلية
 
 - `GET /api/v1/health`
 - `GET /api/v1/stations`
 - `GET /api/v1/stations/{stationId}/readings?group=hourly|daily&limit=100`
+- `GET /api/v1/sync/runs?limit=20`
 
 عنوان الاستماع الافتراضي: `http://127.0.0.1:5187`. لا تفتح API على الشبكة المحلية دون إضافة مصادقة وإعداد شبكة صريح.
 
