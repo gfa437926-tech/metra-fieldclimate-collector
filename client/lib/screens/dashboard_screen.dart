@@ -103,6 +103,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       await preferences.setString('apiBaseUrl', url);
     } catch (error) {
       api.close();
+      _statusTimer?.cancel();
+      _statusTimer = null;
       if (!mounted) return;
       setState(() {
         _online = false;
