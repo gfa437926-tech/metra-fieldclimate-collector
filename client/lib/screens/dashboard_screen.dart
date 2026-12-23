@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -394,8 +392,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     final values = points.map((point) => point.value).toList();
-    final minValue = values.reduce(math.min);
-    final maxValue = values.reduce(math.max);
+    final minValue = values.reduce((a, b) => a < b ? a : b);
+    final maxValue = values.reduce((a, b) => a > b ? a : b);
     final color = Theme.of(context).colorScheme.primary;
 
     return Card(
