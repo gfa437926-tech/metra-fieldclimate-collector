@@ -69,6 +69,19 @@ class FieldClimateApi {
         .toList();
   }
 
+  /// Queue a manual synchronization without giving the client access to data tables.
+  /// Returns true if a new request was queued, false if one is already active.
+  Future<bool> requestSync() async {
+    final response = await _client
+        .post(_uri('/api/v1/sync'), headers: const {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode == 202) return true;
+    if (response.statusCode == 409) return false;
+    throw FieldClimateApiException(
+      'تعذر إرسال طلب المزامنة (${response.statusCode})',
+    );
+  }
+
   Future<List<Map<String, dynamic>>> syncRuns({int limit = 10}) async {
     final data = await _get('/api/v1/sync/runs', {'limit': '$limit'});
     final items = data['items'];
