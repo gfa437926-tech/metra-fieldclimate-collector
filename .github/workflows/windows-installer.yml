@@ -22,7 +22,61 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.9
+          cache: true
+      - name: Generate Android Flutter platform
+        run: flutter create --platforms=android --org=app.fieldclimate --project-name=fieldclimate_app .
+      - name: Enforce Android 5 minimum and localhost network policy
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          gradle = Path("android/app/build.gradle.kts")
+          source = gradle.read_text()
+          source = source.replace("minSdk = flutter.minSdkVersion", "minSdk = 21")
+          gradle.write_text(source)
+          if "minSdk = 21" not in gradle.read_text():
+              raise SystemExit("Android minSdk 21 could not be applied.")
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          manifest_source = manifest.read_text()
+          manifest_source = manifest_source.replace(
+              "<application",
+              '<application android:networkSecurityConfig="@xml/network_security_config"',
+              1,
+          )
+          manifest.write_text(manifest_source)
+          xml_dir = Path("android/app/src/main/res/xml")
+          xml_dir.mkdir(parents=True, exist_ok=True)
+          xml_dir.joinpath("network_security_config.xml").write_text(
+              Path("config/network_security_config.xml").read_text()
+          )
+          PY
+      - name: Resolve, analyze, test and build Android APK
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos --fatal-warnings
+          flutter test
+          flutter build apk --release
+      - name: Upload Android APK for Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: fieldclimate-android-apk
+          path: client/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
   package:
+    needs: android-apk
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
