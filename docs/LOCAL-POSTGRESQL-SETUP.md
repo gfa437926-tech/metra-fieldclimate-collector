@@ -33,6 +33,7 @@ If the detected PostgreSQL instance cannot safely host the dedicated database, s
 - Bind the local API to loopback by default. Android LAN access is opt-in and must require authenticated access and explicit network configuration.
 - Use three dedicated logins: `fieldclimate_app` owns the schema and is reserved for migrations; `fieldclimate_api` has column-level SELECT rights only; `fieldclimate_worker` has SELECT/INSERT/UPDATE rights required for synchronization.
 - The bootstrap pins EDB PostgreSQL 18.7-4 for automatic installation and verifies the executable's SHA-256 and Authenticode signature before running it. The setup displays a security notice and requires acknowledgement before installing this package.
+- The installer asks for the active FieldClimate API subscription tier: Tier 1 (last 31 days, 48 requests/device/day), Tier 2 (last 365 days, 500 requests/device/day), or Tier 3 (full history, 1,500 requests/device/day). The selected tier sets the initial lookback; historical data pulls are split into sequential windows of at most 60 days. Tier 3 is capped at 100 years in this client.
 - EDB's discussion of revision 18.7-4 states that it bundles libxml2 2.15.4 without a backport for CVE-2026-137068 and that EDB could not confirm whether the vulnerability applies to PostgreSQL server/tools. Review this advisory and replace the pinned package when a confirmed fixed Windows build is available.
 - API access is restricted to an explicit column allowlist. Raw station metadata, raw provider payloads, synchronization error summaries, private request metadata, and worker error details are not granted to the API role. The API may read only the approved manual-request status columns so the dashboard can show queued/processing/completed state.
 - Keep raw provider payloads private; expose normalized authorized fields only.
@@ -50,7 +51,7 @@ The initial schema is `database/postgresql/001_initial_schema.sql`. Apply it onl
 - Migration version is recorded and repeatable.
 - OAuth credentials are absent from client bundles and logs.
 - Station-local timestamps are normalized to UTC using the provider's station timezone offset; the offset and verification time are retained in private station metadata.
-- Repeated syncs use per-station/per-group request cursors with short overlap windows, rather than repeatedly downloading the entire initial lookback period.
+- Repeated syncs use per-station/per-group request cursors with short overlap windows, rather than repeatedly downloading the entire initial lookback period. The default two-hour schedule makes 24 hourly/daily data requests per device per day before occasional station-timezone refreshes and retries.
 - A manual sync records its outcome in `fieldclimate.sync_runs`.
 - Repeated syncs do not duplicate readings.
 - The API returns station and reading data from PostgreSQL.
