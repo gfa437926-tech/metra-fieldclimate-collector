@@ -35,6 +35,8 @@ Source: "..\..\payload\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubd
 [Icons]
 Name: "{autoprograms}\FieldClimate"; Filename: "{app}\desktop\{#AppExeName}"; WorkingDir: "{app}\desktop"
 Name: "{autodesktop}\FieldClimate"; Filename: "{app}\desktop\{#AppExeName}"; WorkingDir: "{app}\desktop"; Tasks: desktopicon
+Name: "{autoprograms}\FieldClimate\نسخ احتياطي"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\Backup-FieldClimate.ps1"""; WorkingDir: "{app}"
+Name: "{autoprograms}\FieldClimate\استعادة نسخة تحقق"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\Restore-FieldClimate.ps1"""; WorkingDir: "{app}"
 
 [Run]
 Filename: "{app}\desktop\{#AppExeName}"; Description: "تشغيل FieldClimate"; Flags: postinstall nowait skipifsilent
