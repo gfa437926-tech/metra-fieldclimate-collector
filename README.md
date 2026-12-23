@@ -1,6 +1,6 @@
-# METRA FieldClimate Collector
+# FieldClimate / METOS Collector
 
-مستودع مستقل لجمع بيانات محطات **FieldClimate / METOS** وتخزينها في جداول مخصصة داخل Supabase، ثم عرضها في لوحة ويب عربية عامة للقراءة فقط.
+تطبيق مستقل لجمع بيانات محطات **FieldClimate / METOS** وتخزينها محلياً في PostgreSQL وعرضها عبر واجهات Flutter.
 
 ## البنية
 
@@ -76,9 +76,9 @@
 
 ## Local PostgreSQL/.NET transition (in progress)
 
-The current `main` branch documents the earlier Supabase-backed deployment. A separate implementation branch, `feat/local-postgresql-dotnet-flutter`, is being prepared for local operation alongside METRA.
+The current `main` branch documents the earlier Supabase-backed deployment. A separate implementation branch, `feat/local-postgresql-dotnet-flutter`, is being prepared for local operation as a standalone application.
 
-The target is a dedicated local database named `metra_fieldclimate`. It may run on the same PostgreSQL server as METRA, but it is a separate database with its own schema and credentials. The METRA database is not migrated or modified by this work.
+The target is a dedicated local database named `fieldclimate_local`, with its own schema, credentials, and migrations.
 
 Initial implementation assets on the transition branch:
 
