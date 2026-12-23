@@ -98,6 +98,11 @@ try {
 
     Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "select 1") | Out-Null
 
+    $clientId = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client ID:" $false
+    if ([string]::IsNullOrWhiteSpace($clientId)) { throw "OAuth Client ID مطلوب." }
+    $clientSecret = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client Secret:"
+    if ([string]::IsNullOrWhiteSpace($clientSecret)) { throw "OAuth Client Secret مطلوب." }
+
     $random = New-Object byte[] 36
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
     try { $rng.GetBytes($random) } finally { $rng.Dispose() }
@@ -129,11 +134,6 @@ $role$;
     } else {
         Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-c", "ALTER DATABASE fieldclimate_local OWNER TO fieldclimate_app") | Out-Null
     }
-
-    $clientId = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client ID:" $false
-    if ([string]::IsNullOrWhiteSpace($clientId)) { throw "OAuth Client ID مطلوب." }
-    $clientSecret = Read-SecretDialog "بيانات FieldClimate" "أدخل OAuth Client Secret:"
-    if ([string]::IsNullOrWhiteSpace($clientSecret)) { throw "OAuth Client Secret مطلوب." }
 
     $installRoot = Split-Path $PSScriptRoot -Parent
     $migration = Join-Path $installRoot "database\postgresql\001_initial_schema.sql"
@@ -178,13 +178,30 @@ $role$;
     $workerLauncher = Join-Path $PSScriptRoot "Start-FieldClimate-Worker.ps1"
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $identity
     $principal = New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
+    $settings = New-ScheduledTaskSettingsSet -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable
 
     $apiAction = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $apiLauncher + '"')
     $workerAction = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $workerLauncher + '"')
-    Register-ScheduledTask -TaskName "FieldClimate Local API" -Action $apiAction -Trigger $trigger -Principal $principal -Force | Out-Null
-    Register-ScheduledTask -TaskName "FieldClimate Sync Worker" -Action $workerAction -Trigger $trigger -Principal $principal -Force | Out-Null
+    Register-ScheduledTask -TaskName "FieldClimate Local API" -Action $apiAction -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+    Register-ScheduledTask -TaskName "FieldClimate Sync Worker" -Action $workerAction -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
     Start-ScheduledTask -TaskName "FieldClimate Local API"
     Start-ScheduledTask -TaskName "FieldClimate Sync Worker"
+
+    $apiHealthy = $false
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        try {
+            $health = Invoke-RestMethod -Uri "http://127.0.0.1:5187/api/v1/health" -TimeoutSec 2
+            if ($health.status -eq "healthy" -and $health.database -eq "fieldclimate_local") {
+                $apiHealthy = $true
+                break
+            }
+        } catch {
+            Start-Sleep -Seconds 1
+        }
+    }
+    if (-not $apiHealthy) {
+        throw "تم إعداد قاعدة البيانات، لكن API المحلية لم تبدأ بنجاح. راجع سجل FieldClimate."
+    }
 
     $adb = Get-Command adb.exe -ErrorAction SilentlyContinue
     if (-not $adb) {
