@@ -29,6 +29,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _group = 'hourly';
   String? _selectedSensorKey;
   bool _busy = false;
+  bool _requestingSync = false;
   bool _online = false;
   String? _error;
 
@@ -99,6 +100,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Future<void> _requestSync() async {
+    final api = _api;
+    if (api == null || !_online) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اتصل بالخادم المحلي أولاً.')),
+      );
+      return;
+    }
+
+    setState(() => _requestingSync = true);
+    try {
+      final queued = await api.requestSync();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            queued
+                ? 'تم إرسال طلب المزامنة. سيبدأ العامل تنفيذه خلال لحظات.'
+                : 'يوجد طلب مزامنة قيد الانتظار أو التنفيذ بالفعل.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر إرسال طلب المزامنة: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _requestingSync = false);
+    }
+  }
+
   Future<void> _loadReadings() async {
     final api = _api;
     final station = _selected;
@@ -149,6 +182,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ],
           ),
           actions: [
+            IconButton(
+              tooltip: 'مزامنة الآن',
+              onPressed: _requestingSync ? null : _requestSync,
+              icon: _requestingSync
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.sync),
+            ),
             IconButton(
               tooltip: 'إعداد الاتصال',
               onPressed: _showConnectionSettings,
