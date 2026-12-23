@@ -121,7 +121,7 @@ $role$;
 '@
     $roleSql = $roleSql.Replace("__APP_PASSWORD__", $appPassword)
     $roleFile = Join-Path $env:TEMP ("fieldclimate-role-" + [Guid]::NewGuid().ToString("N") + ".sql")
-    Set-Content -Path $roleFile -Value $roleSql -Encoding UTF8
+    Set-Content -Path $roleFile -Value $roleSql -Encoding ASCII
     try {
         Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-f", $roleFile) | Out-Null
     } finally {
