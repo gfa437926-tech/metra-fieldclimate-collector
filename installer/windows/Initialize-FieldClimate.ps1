@@ -97,6 +97,16 @@ try {
     $apiPassword = New-RandomDatabasePassword
     $workerPassword = New-RandomDatabasePassword
 
+    $dataRoot = Join-Path $env:ProgramData "FieldClimate"
+    New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $acl = New-Object Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($identity, "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule("SYSTEM", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule("BUILTIN\\Administrators", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
+    Set-Acl -Path $dataRoot -AclObject $acl
+
     $roleSql = @'
 DO $roles$
 BEGIN
@@ -123,7 +133,7 @@ $roles$;
     $roleSql = $roleSql.Replace("__APP_PASSWORD__", $appPassword)
     $roleSql = $roleSql.Replace("__API_PASSWORD__", $apiPassword)
     $roleSql = $roleSql.Replace("__WORKER_PASSWORD__", $workerPassword)
-    $roleFile = Join-Path $env:TEMP ("fieldclimate-role-" + [Guid]::NewGuid().ToString("N") + ".sql")
+    $roleFile = Join-Path $dataRoot ("bootstrap-role-" + [Guid]::NewGuid().ToString("N") + ".sql")
     Set-Content -Path $roleFile -Value $roleSql -Encoding ASCII
     try {
         Invoke-Psql $psqlPath "postgres" $PostgresAdmin $adminPassword @("-v", "ON_ERROR_STOP=1", "-f", $roleFile) | Out-Null
@@ -172,13 +182,6 @@ $roles$;
 
     $secureConfiguration = ConvertTo-SecureString $configuration -AsPlainText -Force
     $encryptedConfiguration = ConvertFrom-SecureString $secureConfiguration
-    $dataRoot = Join-Path $env:ProgramData "FieldClimate"
-    New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-    $acl = New-Object Security.AccessControl.DirectorySecurity
-    $acl.SetAccessRuleProtection($true, $false)
-    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($identity, "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
-    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule("SYSTEM", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
     Set-Acl -Path $dataRoot -AclObject $acl
     Set-Content -Path (Join-Path $dataRoot "config.dpapi") -Value $encryptedConfiguration -Encoding ASCII
     $adminPassword = $null
