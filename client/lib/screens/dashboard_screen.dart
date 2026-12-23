@@ -5,8 +5,13 @@ import '../api_client.dart';
 import '../models.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key, required this.initialApiUrl});
+  const DashboardScreen({
+    super.key,
+    required this.initialApiUrl,
+    this.autoConnect = true,
+  });
   final String initialApiUrl;
+  final bool autoConnect;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -30,7 +35,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     _urlController = TextEditingController(text: widget.initialApiUrl);
     _searchController = TextEditingController();
-    _connect();
+    if (widget.autoConnect) _connect();
   }
 
   @override
