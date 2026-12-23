@@ -109,17 +109,29 @@ class PostgresSyncParsingTests(unittest.TestCase):
 
     def test_sync_window_applies_station_offset_to_api_query(self):
         now = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
-        start, end = sync_window("hourly", None, now, 180)
+        start, end = sync_window("hourly", None, None, now, 180)
         self.assertEqual(end, int((now + timedelta(hours=3)).timestamp()))
         self.assertEqual(start, int((now - timedelta(days=30) + timedelta(hours=3)).timestamp()))
 
     def test_incremental_sync_window_uses_group_specific_overlap(self):
         now = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
         last = now - timedelta(hours=10)
-        hourly_start, _ = sync_window("hourly", last, now, 0)
-        daily_start, _ = sync_window("daily", last, now, 0)
+        hourly_start, _ = sync_window("hourly", last, None, now, 0)
+        daily_start, _ = sync_window("daily", last, None, now, 0)
         self.assertEqual(hourly_start, int((last - timedelta(hours=3)).timestamp()))
         self.assertEqual(daily_start, int((last - timedelta(hours=48)).timestamp()))
+
+
+    def test_incremental_cursor_takes_precedence_over_old_latest_reading(self):
+        now = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
+        old_reading = now - timedelta(days=20)
+        last_requested = now - timedelta(hours=2)
+        start, end = sync_window("hourly", old_reading, last_requested, now, 120)
+        self.assertEqual(
+            start,
+            int((last_requested - timedelta(hours=3) + timedelta(hours=2)).timestamp()),
+        )
+        self.assertEqual(end, int((now + timedelta(hours=2)).timestamp()))
 
     def test_extract_records_ignores_invalid_timestamps(self):
         self.assertEqual(extract_records([{"timestamp": "not-a-date"}]), [])
