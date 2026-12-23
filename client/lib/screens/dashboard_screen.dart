@@ -379,7 +379,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           controller: controller,
           keyboardType: TextInputType.url,
           decoration: const InputDecoration(
-            hintText: 'http://127.0.0.1:5187',
+            hintText: 'http://localhost:5187',
             helperText: 'على الهاتف استخدم USB port forwarding أو اتصالاً شبكياً آمناً.',
           ),
         ),
