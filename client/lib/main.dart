@@ -1,12 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/dashboard_screen.dart';
 
-const _defaultApiBase = String.fromEnvironment(
-  'FIELDCLIMATE_API_BASE',
-  defaultValue: 'http://127.0.0.1:5187',
-);
+const _configuredApiBase = String.fromEnvironment('FIELDCLIMATE_API_BASE');
+
+String get _defaultApiBase {
+  if (_configuredApiBase.isNotEmpty) return _configuredApiBase;
+  return defaultTargetPlatform == TargetPlatform.android
+      ? 'http://localhost:5187'
+      : 'http://127.0.0.1:5187';
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
