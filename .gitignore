@@ -4,3 +4,19 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .DS_Store
+
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+build/
+client/build/
+client/.dart_tool/
+client/.flutter-plugins-dependencies
+client/android/.gradle/
+client/ios/Pods/
+client/macos/Pods/
+
+# Windows release payloads
+payload/
+dist/
