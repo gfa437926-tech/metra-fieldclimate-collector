@@ -253,7 +253,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
-                value: _selected?.id,
+                initialValue: _selected?.id,
                 isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'اختر المحطة',
