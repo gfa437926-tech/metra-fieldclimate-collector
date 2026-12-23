@@ -266,6 +266,7 @@ async def resolve_station_timezone(
     elif (
         cached_offset is not None
         and checked_at is not None
+        and checked_at <= now + timedelta(minutes=30)
         and now - checked_at < timedelta(days=config.TIMEZONE_CACHE_DAYS)
     ):
         offset = cached_offset
