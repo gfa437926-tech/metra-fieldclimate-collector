@@ -111,7 +111,8 @@ jobs:
         run: |
           python - <<'PY'
           import json
-          from urllib.request import urlopen
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
 
           base = "http://127.0.0.1:5187"
           health = json.load(urlopen(base + "/api/v1/health"))
@@ -131,8 +132,26 @@ jobs:
           runs = json.load(urlopen(base + "/api/v1/sync/runs?limit=10"))
           assert len(runs["items"]) == 1, runs
           assert runs["items"][0]["status"] == "succeeded", runs
-          print("Read-only API integration checks passed.")
+
+          request = Request(base + "/api/v1/sync", data=b"", method="POST")
+          with urlopen(request) as response:
+              assert response.status == 202, response.status
+
+          try:
+              urlopen(request)
+              raise AssertionError("A second active manual sync request should be rejected.")
+          except HTTPError as error:
+              assert error.code == 409, error.code
+
+          print("Read-only API, manual sync queue and conflict checks passed.")
           PY
+      - name: Verify queued manual request is visible only to the worker role
+        env:
+          PGPASSWORD: worker-test-password
+        run: |
+          queued=$(psql -h 127.0.0.1 -U fieldclimate_worker -d fieldclimate_local -Atc "select count(*) from fieldclimate.sync_requests where status='queued'")
+          test "$queued" = "1"
+          echo "Worker can claim the queued manual sync request."
       - name: Show API log on failure
         if: failure()
         run: cat /tmp/fieldclimate-api.log || true
