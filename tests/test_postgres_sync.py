@@ -6,7 +6,7 @@ os.environ.setdefault("FIELDCLIMATE_CLIENT_ID", "unit-test-client")
 os.environ.setdefault("FIELDCLIMATE_CLIENT_SECRET", "unit-test-secret")
 os.environ.setdefault("FIELDCLIMATE_POSTGRES", "postgresql://test:test@127.0.0.1:5432/test")
 
-from app.postgres_sync import (as_list, extract_records, parse_timestamp, parse_timezone_offset, station_payload, sync_window)
+from app.postgres_sync import (as_list, extract_records, parser_should_hold_cursor, parse_timestamp, parse_timezone_offset, station_payload, sync_window)
 
 
 class PostgresSyncParsingTests(unittest.TestCase):
@@ -132,6 +132,22 @@ class PostgresSyncParsingTests(unittest.TestCase):
             int((last_requested - timedelta(hours=3) + timedelta(hours=2)).timestamp()),
         )
         self.assertEqual(end, int((now + timedelta(hours=2)).timestamp()))
+
+
+    def test_future_incremental_cursor_is_ignored_after_clock_adjustment(self):
+        now = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
+        future = now + timedelta(hours=4)
+        last_reading = now - timedelta(days=3)
+        start, end = sync_window("hourly", last_reading, future, now, 0)
+        self.assertEqual(start, int((last_reading - timedelta(hours=3)).timestamp()))
+        self.assertEqual(end, int(now.timestamp()))
+
+    def test_nonempty_unparsed_provider_payload_holds_cursor(self):
+        self.assertTrue(parser_should_hold_cursor({"dates": [1_700_000_000], "data": []}, []))
+        self.assertTrue(parser_should_hold_cursor([{"unexpected": "shape"}], []))
+        self.assertFalse(parser_should_hold_cursor({"dates": [], "data": []}, []))
+        self.assertFalse(parser_should_hold_cursor(None, []))
+        self.assertFalse(parser_should_hold_cursor({"dates": [1_700_000_000]}, [{"recorded_at": now if (now := datetime.now(timezone.utc)) else None}]))
 
     def test_extract_records_ignores_invalid_timestamps(self):
         self.assertEqual(extract_records([{"timestamp": "not-a-date"}]), [])
