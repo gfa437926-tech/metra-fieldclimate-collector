@@ -52,7 +52,7 @@ jobs:
           if "android.permission.INTERNET" not in manifest_source:
               manifest_source = manifest_source.replace(
                   "<application",
-                  '<uses-permission android:name="android.permission.INTERNET" />\\n    <application',
+                  '<uses-permission android:name="android.permission.INTERNET" />\n    <application',
                   1,
               )
           manifest_source = manifest_source.replace(
