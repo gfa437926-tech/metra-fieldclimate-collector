@@ -95,6 +95,14 @@ function Invoke-Psql([string]$Executable, [string]$Database, [string]$User, [str
 }
 
 try {
+    $dataRoot = Join-Path $env:ProgramData "FieldClimate"
+    New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $acl = New-Object Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($identity, "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule("SYSTEM", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule("BUILTIN\Administrators", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
     Set-Acl -Path $dataRoot -AclObject $acl
 
     $bootstrapSecretPath = Join-Path $dataRoot "postgres-admin.bootstrap.dpapi"
