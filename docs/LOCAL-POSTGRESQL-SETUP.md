@@ -19,7 +19,7 @@ No Supabase, SQLite, Docker, or Render dependency is part of the target deployme
 2. The current installer requires PostgreSQL to be installed already. If it is absent, stop with a clear diagnostic; automatic PostgreSQL installation is a remaining delivery item. Never silently replace or upgrade an existing PostgreSQL installation.
 3. Create a dedicated database login used only by this application and the `fieldclimate_local` database. Generate a strong credential and store it using Windows DPAPI or Windows Credential Manager.
 4. Apply versioned migrations only to `fieldclimate_local`.
-5. Install and register the .NET API and synchronization worker as Windows services, with recovery behavior and structured logs.
+5. Register the .NET API and synchronization worker as per-user Windows logon tasks, with restart behavior and structured logs.
 6. Start the Flutter desktop app and verify the local API health endpoint.
 7. Provide a first-run screen for FieldClimate OAuth client credentials. Keep credentials server-side.
 8. Run initial station discovery and synchronization, then use a configurable schedule with retry/backoff and idempotent upserts.
@@ -30,7 +30,7 @@ If the detected PostgreSQL instance cannot safely host the dedicated database, s
 
 - Never ship FieldClimate client secrets, database passwords, or administrator credentials in Flutter code, web assets, APKs, logs, or Git.
 - Bind the local API to loopback by default. Android LAN access is opt-in and must require authenticated access and explicit network configuration.
-- Use a dedicated database role with only required privileges.
+- Use a dedicated local application login. The current build shares that login between the API and worker; splitting read-only API and write-capable worker roles is a remaining security-hardening task.
 - Keep raw provider payloads private; expose normalized authorized fields only.
 - Protect generated secrets using Windows DPAPI or an equivalent OS credential store.
 - Provide backup/restore for the dedicated database without exporting secrets in plain text.
