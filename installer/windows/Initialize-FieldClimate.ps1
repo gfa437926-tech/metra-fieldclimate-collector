@@ -182,7 +182,7 @@ try {
     if ($databasePresent) {
         $databaseStateResult = Invoke-Psql $psqlPath "fieldclimate_local" $PostgresAdmin $adminPassword @(
             "-t", "-A", "-c",
-            "select case when to_regclass('fieldclimate.schema_migrations') is not null then 'managed' when to_regnamespace('fieldclimate') is not null then 'occupied' when exists (select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname not in ('pg_catalog','information_schema') and c.relkind in ('r','p','v','m','S') and c.relname not like 'pg_%') then 'occupied' else 'empty' end"
+            "select case when exists (select 1 from fieldclimate.schema_migrations where version='001_initial_schema') and to_regclass('fieldclimate.stations') is not null and to_regclass('fieldclimate.readings') is not null and to_regclass('fieldclimate.sync_runs') is not null and to_regclass('fieldclimate.sync_state') is not null then 'managed' when to_regnamespace('fieldclimate') is not null then 'occupied' when exists (select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname not in ('pg_catalog','information_schema') and c.relkind in ('r','p','v','m','S') and c.relname not like 'pg_%') then 'occupied' else 'empty' end"
         )
         $databaseState = (($databaseStateResult -join "").Trim())
         if ($databaseState -eq "occupied") {
