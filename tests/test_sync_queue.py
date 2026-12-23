@@ -34,14 +34,17 @@ class SyncQueueIntegrationTests(unittest.TestCase):
 
         # The API's insert-only role cannot inspect queue rows or enqueue a
         # second active request because the partial unique index is single-flight.
-        with psycopg.connect(self.api_dsn) as connection:
-            with connection.cursor() as cursor:
-                with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            with psycopg.connect(self.api_dsn) as connection:
+                with connection.cursor() as cursor:
                     cursor.execute(
                         "SELECT status FROM fieldclimate.sync_requests WHERE requested_by = %s",
                         (requester,),
                     )
-                with self.assertRaises(psycopg.errors.UniqueViolation):
+
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            with psycopg.connect(self.api_dsn) as connection:
+                with connection.cursor() as cursor:
                     cursor.execute(
                         "INSERT INTO fieldclimate.sync_requests(requested_by) VALUES (%s)",
                         (requester + "-second",),
