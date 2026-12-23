@@ -459,6 +459,8 @@ async def sync_once():
                 cursor.execute("SELECT station_id, metadata FROM fieldclimate.stations")
                 cached_metadata = dict(cursor.fetchall())
 
+        ready_stations = []
+        station_count = 0
         for station in stations:
             offset, metadata = await resolve_station_timezone(
                 api, station, cached_metadata.get(station["station_id"]), now_utc
@@ -472,11 +474,11 @@ async def sync_once():
             with psycopg.connect(config.POSTGRES_DSN) as connection:
                 with connection.cursor() as cursor:
                     cursor.execute(UPSERT_STATION, station)
-            station["timezone_offset_minutes"] = offset
+            station_count += 1
+            ready_stations.append(station)
 
-        station_count = len(stations)
         sync_cursors = load_sync_cursors()
-        for station in stations:
+        for station in ready_stations:
             offset = station.get("timezone_offset_minutes")
             if offset is None:
                 continue
