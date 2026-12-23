@@ -14,7 +14,9 @@
 ## المكونات
 
 - مخطط PostgreSQL للمحطات والقراءات وسجل المزامنة مع قيد منع تكرار القياس وسجل إصدار المخطط.
-- عامل Python يدعم أشكال بيانات الحساسات المختلفة، وتجديد OAuth، وإعادة المحاولة المحدودة، وعمليات upsert.
+- عامل Python يدعم أشكال بيانات الحساسات المختلفة، وتجديد OAuth، وإعادة المحاولة المحدودة، وعمليات upsert تزايدية مع مؤشر مزامنة لكل محطة ونوع قراءة.
+- يعالج فرق التوقيت لكل محطة من endpoint بيانات المحطة، ويحوّل قراءات التوقيت المحلي إلى UTC قبل تخزينها. يحفظ offset ووقت التحقق في بيانات المحطة لمعاودة استخدامهما دون استدعاء تفصيلي متكرر.
+- التكرار الافتراضي للمزامنة ساعتان؛ أي 24 طلب بيانات يومياً لكل محطة لمجموعتي الساعي واليومي، مع هامش لطلبات البيانات الوصفية وإعادة المحاولة. يجب التحقق من حصة API الخاصة بالحساب قبل زيادة التكرار.
 - API بـ .NET للصحة والبحث عن المحطات والقراءات وسجل المزامنة.
 - تطبيق Flutter عربي RTL مع اختيار المحطة والبحث والقراءات الساعية واليومية.
 - ثلاث صلاحيات منفصلة في PostgreSQL: مالك المخطط، قراءة API محدودة الأعمدة، وعامل مزامنة بصلاحيات كتابة محددة.
@@ -37,10 +39,12 @@
 2. أنشئ قاعدة مستقلة باسم `fieldclimate_local` وثلاثة أدوار: `fieldclimate_app` و`fieldclimate_api` و`fieldclimate_worker`.
 3. طبّق `database/postgresql/001_initial_schema.sql` بواسطة `fieldclimate_app`.
 4. طبّق `database/postgresql/002_runtime_permissions.sql` من حساب مسؤول قاعدة البيانات.
-5. انسخ `.env.example` إلى `.env` واضبط DSN العامل وبيانات OAuth.
+5. فعّل اشتراك FieldClimate API، واستخرج Client ID وClient Secret من صفحة API Services، ثم انسخ `.env.example` إلى `.env` واضبط DSN العامل وبيانات OAuth.
 6. ثبّت المتطلبات: `python -m pip install -r requirements.txt`.
 7. شغّل الاختبارات: `python -m unittest discover -s tests -v`.
 8. شغّل مزامنة واحدة: `python -m app.postgres_sync --once`.
+
+توثيق المزود: https://api.fieldclimate.com/v2/docs/ وhttps://support.metos.global/support/solutions/articles/15000062122-understanding-timezone-handling-in-fieldclimate-api
 
 ## API المحلية
 
