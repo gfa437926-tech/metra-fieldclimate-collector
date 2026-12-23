@@ -360,8 +360,8 @@ def claim_sync_request():
                     FROM fieldclimate.sync_requests
                     WHERE status = 'queued'
                     ORDER BY requested_at, id
-                    FOR UPDATE SKIP LOCKED
                     LIMIT 1
+                    FOR UPDATE SKIP LOCKED
                 )
                 UPDATE fieldclimate.sync_requests AS request
                 SET status = 'processing',
