@@ -105,3 +105,25 @@ jobs:
           api_raw_readings=$(psql -h 127.0.0.1 -U postgres -d fieldclimate_local -Atc "select has_column_privilege('fieldclimate_api','fieldclimate.readings','raw_data','SELECT')")
           test "$api_raw_readings" = "f"
           echo "Schema, uniqueness, migrations and runtime role checks passed."
+      - name: Seed source database and create custom-format backup
+        env:
+          PGPASSWORD: worker-test-password
+        run: |
+          psql -h 127.0.0.1 -U fieldclimate_worker -d fieldclimate_local -v ON_ERROR_STOP=1 <<'SQL'
+          insert into fieldclimate.stations(station_id, station_name, latitude, longitude)
+          values ('backup-check-001', 'Backup Check', 34.5, 36.3);
+          insert into fieldclimate.readings(station_id, station_name, recorded_at, group_name, measurements)
+          values ('backup-check-001', 'Backup Check', '2026-12-23T10:00:00Z', 'hourly',
+                  '{"TA":{"name":"Air temperature","unit":"C","values":{"avg":17.5}}}'::jsonb);
+          SQL
+          PGPASSWORD=owner-test-password pg_dump -h 127.0.0.1 -U fieldclimate_app -d fieldclimate_local --format=custom --no-owner --no-acl --file=/tmp/fieldclimate.backup
+      - name: Restore backup to a new verification database
+        env:
+          PGPASSWORD: test-password
+        run: |
+          createdb -h 127.0.0.1 -U postgres -O fieldclimate_app fieldclimate_restore_ci
+          PGPASSWORD=owner-test-password pg_restore -h 127.0.0.1 -U fieldclimate_app -d fieldclimate_restore_ci --no-owner --no-acl --exit-on-error /tmp/fieldclimate.backup
+          sed 's/fieldclimate_local/fieldclimate_restore_ci/g' database/postgresql/002_runtime_permissions.sql > /tmp/fieldclimate-restore-grants.sql
+          psql -h 127.0.0.1 -U postgres -d fieldclimate_restore_ci -v ON_ERROR_STOP=1 -f /tmp/fieldclimate-restore-grants.sql
+          PGPASSWORD=api-test-password psql -h 127.0.0.1 -U fieldclimate_api -d fieldclimate_restore_ci -v ON_ERROR_STOP=1 -Atc "select count(*) from fieldclimate.stations where station_id='backup-check-001'" | grep -qx "1"
+          echo "Custom backup restored to a separate DB and verified through API role."
