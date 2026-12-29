@@ -97,7 +97,7 @@ $serviceRecords = @(Get-CimInstance Win32_Service | Where-Object {
     $_.Name -like "postgresql*" -or $_.PathName -match '(?i)pg_ctl\.exe|postgres\.exe'
 })
 $services = @($serviceRecords | ForEach-Object {
-    Get-Service -Name $_.Name -ErrorAction SilentlyContinue
+    Microsoft.PowerShell.Management\Get-Service -Name $_.Name -ErrorAction SilentlyContinue
 } | Where-Object { $_ } | Sort-Object Name -Descending)
 if ($services.Count -gt 0) {
     # Prefer a previously provisioned FieldClimate instance. Otherwise, reuse
@@ -117,8 +117,8 @@ if ($services.Count -gt 0) {
     }
 
     if ($service.Status -ne "Running") {
-        Start-Service -Name $service.Name
-        $service = Get-Service -Name $service.Name
+        Microsoft.PowerShell.Management\Start-Service -Name $service.Name
+        $service = Microsoft.PowerShell.Management\Get-Service -Name $service.Name
         $service.WaitForStatus("Running", [TimeSpan]::FromSeconds(60))
     }
 
@@ -240,13 +240,13 @@ try {
         throw "فشل مثبت PostgreSQL برمز خروج $installerExitCode. لم يتم تعديل أي قاعدة بيانات موجودة."
     }
 
-    $installedService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+    $installedService = Microsoft.PowerShell.Management\Get-Service -Name $serviceName -ErrorAction SilentlyContinue
     if (-not $installedService) {
         $matchingServices = @(Get-CimInstance Win32_Service | Where-Object {
             $_.Name -like "postgresql*" -and $_.PathName -like "*$installPrefix*"
         })
         if ($matchingServices.Count -eq 1) {
-            $installedService = Get-Service -Name $matchingServices[0].Name -ErrorAction SilentlyContinue
+            $installedService = Microsoft.PowerShell.Management\Get-Service -Name $matchingServices[0].Name -ErrorAction SilentlyContinue
         }
     }
     if (-not $installedService) {
@@ -258,10 +258,10 @@ try {
         throw "مسار خدمة PostgreSQL المكتشفة لا يطابق مسار التثبيت المخصص؛ أوقفنا الإعداد لتجنب الاتصال بخادم آخر."
     }
 
-    $installedService = Get-Service -Name $installedService.Name
+    $installedService = Microsoft.PowerShell.Management\Get-Service -Name $installedService.Name
     if ($installedService.Status -ne "Running") {
-        Start-Service -Name $installedService.Name
-        $installedService = Get-Service -Name $installedService.Name
+        Microsoft.PowerShell.Management\Start-Service -Name $installedService.Name
+        $installedService = Microsoft.PowerShell.Management\Get-Service -Name $installedService.Name
         $installedService.WaitForStatus("Running", [TimeSpan]::FromSeconds(90))
     }
 
