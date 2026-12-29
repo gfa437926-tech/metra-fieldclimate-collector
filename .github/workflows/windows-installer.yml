@@ -225,7 +225,48 @@ jobs:
           Copy-Item dist/fieldclimate-sync-worker.exe payload/worker/ -Force
           Copy-Item database/postgresql/*.sql payload/database/postgresql/ -Force
           Copy-Item installer/windows/*.ps1 payload/installer/ -Force
+          # Windows PowerShell 5.1 reads UTF-8 without a BOM as the active ANSI code page.
+          # Normalize packaged scripts to UTF-8 with BOM so Arabic strings parse correctly.
+          $utf8Bom = [System.Text.UTF8Encoding]::new($true)
+          foreach ($script in Get-ChildItem payload/installer -Filter *.ps1 -File) {
+            $source = [System.IO.File]::ReadAllText($script.FullName, [System.Text.UTF8Encoding]::new($false))
+            [System.IO.File]::WriteAllText($script.FullName, $source, $utf8Bom)
+          }
           Get-ChildItem payload -Recurse | Select-Object FullName
+
+      - name: Validate packaged scripts with Windows PowerShell 5.1
+        shell: pwsh
+        run: |
+          $windowsPowerShell = Join-Path $env:SystemRoot "System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+          if (-not (Test-Path $windowsPowerShell)) { throw "Windows PowerShell 5.1 was not found." }
+          $validationScript = @'
+          param([string]$Root)
+          $files = Get-ChildItem -LiteralPath $Root -Filter *.ps1 -File
+          if (-not $files) { throw "No packaged PowerShell scripts were found." }
+          $failed = $false
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              foreach ($parseError in $errors) {
+                Write-Error -Message "$($file.Name): $($parseError.Message)" -ErrorAction Continue
+              }
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+          Write-Output "WINDOWS_POWERSHELL_5_1_PAYLOAD_PARSE_OK"
+          '@
+          $validatorPath = Join-Path $env:RUNNER_TEMP "Validate-FieldClimate-Payload.ps1"
+          [System.IO.File]::WriteAllText($validatorPath, $validationScript, [System.Text.UTF8Encoding]::new($true))
+          try {
+            & $windowsPowerShell -NoProfile -ExecutionPolicy Bypass -File $validatorPath (Join-Path $PWD "payload\\installer")
+            if ($LASTEXITCODE -ne 0) { throw "Packaged scripts failed Windows PowerShell 5.1 syntax validation." }
+          }
+          finally {
+            Remove-Item -LiteralPath $validatorPath -Force -ErrorAction SilentlyContinue
+          }
 
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
