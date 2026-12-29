@@ -237,7 +237,7 @@ jobs:
       - name: Validate packaged scripts with Windows PowerShell 5.1
         shell: pwsh
         run: |
-          $windowsPowerShell = Join-Path $env:SystemRoot "System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+          $windowsPowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
           if (-not (Test-Path $windowsPowerShell)) { throw "Windows PowerShell 5.1 was not found." }
           $validationScript = @'
           param([string]$Root)
@@ -261,7 +261,7 @@ jobs:
           $validatorPath = Join-Path $env:RUNNER_TEMP "Validate-FieldClimate-Payload.ps1"
           [System.IO.File]::WriteAllText($validatorPath, $validationScript, [System.Text.UTF8Encoding]::new($true))
           try {
-            & $windowsPowerShell -NoProfile -ExecutionPolicy Bypass -File $validatorPath (Join-Path $PWD "payload\\installer")
+            & $windowsPowerShell -NoProfile -ExecutionPolicy Bypass -File $validatorPath (Join-Path $PWD "payload\installer")
             if ($LASTEXITCODE -ne 0) { throw "Packaged scripts failed Windows PowerShell 5.1 syntax validation." }
           }
           finally {
