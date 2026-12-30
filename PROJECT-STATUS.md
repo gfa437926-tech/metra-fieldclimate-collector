@@ -15,7 +15,7 @@ The first real installation and provider synchronization were executed on the us
 - The Python worker reached the real FieldClimate API; station and data endpoints returned HTTP 200. The first live synchronization logged 33 stations processed and 19,295 reading rows upserted, with overall run status `partial` and 10 station/group errors.
 - At least one rejected station/group response was inspected: provider returned the explicit message `No data for period: 2026-11-30 09:40:26 - 2026-12-30 09:40:26`. This is a valid empty range, not malformed sensor data. The worker parser now treats only the explicit `No data for period:` message as a successful empty result; unknown non-empty responses still hold the cursor to prevent data loss.
 - PostgreSQL worker/parser CI run 75 passed after the no-data handling change. The tests cover both the explicit empty-period message and an unknown provider message that must continue to hold the cursor.
-- The Windows launcher source now trims DPAPI config text for both API and worker. The API launcher also starts the API in a separate hidden process (rather than sharing the PowerShell console) and propagates non-zero exit codes so Task Scheduler can apply its restart policy. Windows installer workflow run 176 is building the machine-scoped DPAPI/SYSTEM startup revision; its outcome and artifact must be checked before distributing an updated installer.
+- API and Worker launchers use the shared machine-scoped DPAPI helper, run the executables in independent hidden processes, and return a failure to Task Scheduler when the child exits. The new installer registers both tasks as SYSTEM at Windows startup and includes a bounded PostgreSQL-startup retry in the worker.
 - The API has been relaunched directly from its DPAPI configuration and was observed running with listener `127.0.0.1:5187` (process 9412 in the user's latest check). A subsequent live API read check confirmed `status=healthy`, database `fieldclimate_local`, and 33 persisted stations; the latest visible sync-run row is `partial`, 33 stations, and 19,295 readings. Thus API-to-PostgreSQL reads are confirmed after the relaunch. The independent-hidden-process API launcher fix is in the working branch; the new SYSTEM startup task design now awaits Windows installer CI and on-device upgrade verification.
 - Two worker-named processes were observed in a parent/child relationship (PID 1908 parent, PID 1628 child). This is consistent with PyInstaller one-file process bootstrapping and is not, by itself, proof of duplicate synchronization. Do not terminate either process until its role is confirmed.
 
@@ -24,12 +24,12 @@ The first real installation and provider synchronization were executed on the us
 
 ## Live verification still outstanding
 
-1. Confirm API health and station/read/sync-run endpoints after the latest relaunch.
-2. Allow the current worker cycle to finish and verify the persisted station/readings/sync-run totals in PostgreSQL.
+1. Confirm the readings endpoint exposes the stored hourly/daily records through the API (health and the 33-station endpoint are already verified).
+2. Verify the next completed worker cycle and updated totals after deploying the corrected worker; the first partial run is confirmed as 33 stations and 19,295 readings.
 3. Confirm remaining nine parser failures are also explicit no-data responses or identify their distinct provider messages; only one exact message was inspected directly.
 4. Verify subsequent synchronization is clean after deploying the tested worker build, and confirm the saved cursor advances only for the explicit provider no-data response or fully parsed data.
 5. Verify Scheduled Task behavior across sign-out/sign-in and machine restart under the DPAPI-owning Windows identity.
-6. Confirm Windows Installer workflow 160 completes and download only the artifact from that successful run.
+6. Confirm Windows Installer workflow 189 (latest machine-DPAPI/SYSTEM-startup revision) completes and download only the artifact from that successful run.
 7. Test actual Android installation and USB reverse forwarding. No device-side test has yet been recorded.
 
 ## Scope
