@@ -19,8 +19,12 @@ The first real installation and provider synchronization were executed on the us
 - The API has been relaunched directly from its DPAPI configuration and was observed running with listener `127.0.0.1:5187` (process 9412 in the user's latest check). A subsequent live API read check confirmed `status=healthy`, database `fieldclimate_local`, and 33 persisted stations; the latest visible sync-run row is `partial`, 33 stations, and 19,295 readings. Thus API-to-PostgreSQL reads are confirmed after the relaunch. The independent-hidden-process API launcher fix is in the working branch; the new SYSTEM startup task design now awaits Windows installer CI and on-device upgrade verification.
 - Two worker-named processes were observed in a parent/child relationship (PID 1908 parent, PID 1628 child). This is consistent with PyInstaller one-file process bootstrapping and is not, by itself, proof of duplicate synchronization. Do not terminate either process until its role is confirmed.
 
-#- Machine-scoped DPAPI is now used for API, worker, installer, and PostgreSQL bootstrap secrets. The shared helper reads legacy CurrentUser DPAPI files for migration, then new writes use LocalMachine DPAPI with ProgramData ACLs limited to SYSTEM and Administrators. Backup/restore shortcuts self-elevate before reading protected database credentials.
-- API and sync worker scheduled tasks are now designed to run as `NT AUTHORITY\\SYSTEM` at Windows startup, independent of an interactive Administrator logon. The worker retries transient PostgreSQL connection failures during boot. Windows workflow 176 includes a Windows PowerShell 5.1 DPAPI machine-scope/legacy-migration round-trip test and a complete installer build; this run must pass before distribution.
+## Runtime hardening on the working branch
+
+- API, Worker, installer, and PostgreSQL bootstrap settings now use machine-scoped DPAPI. The shared helper reads legacy CurrentUser DPAPI files during an elevated upgrade, then writes LocalMachine DPAPI files. ProgramData ACLs are restricted to SYSTEM and Administrators.
+- API and sync worker are registered as `NT AUTHORITY\\SYSTEM` startup tasks, independent of interactive logon. The worker retries transient PostgreSQL startup failures. Backup/restore shortcuts self-elevate. Inno Setup generates a temporary PowerShell script to stop only FieldClimate tasks/processes before file replacement; PostgreSQL is not stopped or modified.
+- Windows installer workflow run 189 includes a Windows PowerShell 5.1 DPAPI machine-scope and legacy-migration test, a scheduled-task test under SYSTEM, installer-script validation, and a full package build. It must pass before the installer is distributed.
+
 
 ## Live verification still outstanding
 
@@ -28,7 +32,7 @@ The first real installation and provider synchronization were executed on the us
 2. Verify the next completed worker cycle and updated totals after deploying the corrected worker; the first partial run is confirmed as 33 stations and 19,295 readings.
 3. Confirm remaining nine parser failures are also explicit no-data responses or identify their distinct provider messages; only one exact message was inspected directly.
 4. Verify subsequent synchronization is clean after deploying the tested worker build, and confirm the saved cursor advances only for the explicit provider no-data response or fully parsed data.
-5. Verify Scheduled Task behavior across sign-out/sign-in and machine restart under the DPAPI-owning Windows identity.
+5. Verify the upgraded SYSTEM scheduled tasks survive Windows restart and start API/Worker before interactive logon.
 6. Confirm Windows Installer workflow 189 (latest machine-DPAPI/SYSTEM-startup revision) completes and download only the artifact from that successful run.
 7. Test actual Android installation and USB reverse forwarding. No device-side test has yet been recorded.
 
