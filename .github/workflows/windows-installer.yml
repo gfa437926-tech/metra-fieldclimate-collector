@@ -258,8 +258,9 @@ jobs:
           [System.IO.File]::WriteAllText($jsPath, $jsContent, [System.Text.Encoding]::ASCII)
           [System.IO.File]::WriteAllText($childPath, "exit 23", [System.Text.UTF8Encoding]::new($true))
           try {
-            & $wscriptPath $jsPath $windowsPowerShell $childPath
-            $launcherExitCode = $LASTEXITCODE
+            $launcherArguments = '"{0}" "{1}" "{2}"' -f $jsPath, $windowsPowerShell, $childPath
+            $launcherProcess = Start-Process -FilePath $wscriptPath -ArgumentList $launcherArguments -Wait -PassThru
+            $launcherExitCode = $launcherProcess.ExitCode
             if ($launcherExitCode -ne 23) {
               throw "JScript Windows Script Host did not propagate the PowerShell exit code. Actual=$launcherExitCode"
             }
