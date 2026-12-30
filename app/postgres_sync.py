@@ -741,11 +741,33 @@ async def sync_once():
         await api.aclose()
 
 
+async def wait_for_database(retry_seconds: int = 10) -> None:
+    """Wait for PostgreSQL to accept connections during Windows startup.
+
+    Windows may start the FieldClimate scheduled task before the PostgreSQL
+    service is fully ready. Retry transient connection failures without
+    terminating the worker task.
+    """
+    delay = max(1, retry_seconds)
+    while True:
+        try:
+            reset_stale_sync_requests()
+            return
+        except asyncio.CancelledError:
+            raise
+        except (psycopg.OperationalError, OSError):
+            log.exception(
+                "PostgreSQL is not ready during worker startup; retrying in %d seconds",
+                delay,
+            )
+            await asyncio.sleep(delay)
+
+
 async def main():
     if not config.POSTGRES_DSN:
         raise RuntimeError("Set FIELDCLIMATE_POSTGRES to the dedicated FieldClimate PostgreSQL database.")
 
-    reset_stale_sync_requests()
+    await wait_for_database()
     loop = asyncio.get_running_loop()
     next_periodic_sync = loop.time()
     next_stale_request_check = loop.time() + 60
