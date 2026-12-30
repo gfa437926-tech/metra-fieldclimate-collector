@@ -30,6 +30,4 @@ if (-not (Test-Path $exe)) { throw "FieldClimate synchronization worker was not 
 $process = Start-Process -FilePath $exe -WorkingDirectory (Join-Path $installRoot "worker") -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logRoot "worker.stdout.log") -RedirectStandardError (Join-Path $logRoot "worker.stderr.log")
 $exitCode = $process.ExitCode
 $process.Dispose()
-if ($exitCode -ne 0) {
-    throw "FieldClimate synchronization worker exited unexpectedly with code $exitCode."
-}
+throw "FieldClimate synchronization worker stopped (exit code $exitCode). Task Scheduler will restart it when appropriate."
