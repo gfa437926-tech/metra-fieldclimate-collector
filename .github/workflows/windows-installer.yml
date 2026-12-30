@@ -243,19 +243,19 @@ jobs:
           $systemVerifier = Join-Path $testRoot "Verify-SystemDpapi.ps1"
           $systemMarker = Join-Path $testRoot "system-identity.txt"
           $systemTaskName = "FieldClimate-DPAPI-CI-" + $PID
-          $systemVerifierContent = @'
-          param([string]$Root, [string]$ProtectedPath, [string]$MarkerPath)
-          . (Join-Path $Root "FieldClimate-Dpapi.ps1")
-          $value = Unprotect-DpapiText -Path $ProtectedPath
-          if ($value -cne '{"connection":"roundtrip-test","scope":"LocalMachine"}') {
-            throw "LocalSystem did not decrypt the machine-scoped FieldClimate config."
-          }
-          [System.IO.File]::WriteAllText(
-            $MarkerPath,
-            [Security.Principal.WindowsIdentity]::GetCurrent().Name,
-            [System.Text.Encoding]::UTF8
-          )
-          '@
+          $systemVerifierContent = @(
+            'param([string]$Root, [string]$ProtectedPath, [string]$MarkerPath)',
+            '. (Join-Path $Root "FieldClimate-Dpapi.ps1")',
+            '$value = Unprotect-DpapiText -Path $ProtectedPath',
+            'if ($value -cne ''{"connection":"roundtrip-test","scope":"LocalMachine"}'') {',
+            '  throw "LocalSystem did not decrypt the machine-scoped FieldClimate config."',
+            '}',
+            '[System.IO.File]::WriteAllText(',
+            '  $MarkerPath,',
+            '  [Security.Principal.WindowsIdentity]::GetCurrent().Name,',
+            '  [System.Text.Encoding]::UTF8',
+            ')'
+          ) -join [Environment]::NewLine
           [System.IO.File]::WriteAllText($systemVerifier, $systemVerifierContent, [System.Text.UTF8Encoding]::new($true))
           try {
             $systemPowerShell = $windowsPowerShell
