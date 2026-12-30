@@ -212,16 +212,25 @@ function Unprotect-DpapiText([string]$Path) {
 }
 
 function Invoke-Psql([string]$Executable, [string]$Database, [string]$User, [string]$Password, [string[]]$Arguments) {
-    $previous = $env:PGPASSWORD
+    $previousPassword = $env:PGPASSWORD
+    $previousErrorActionPreference = $ErrorActionPreference
     try {
         $env:PGPASSWORD = $Password
+
+        # Windows PowerShell 5.1 converts native stderr (including PostgreSQL NOTICE)
+        # into ErrorRecord objects. Do not let the script-wide Stop preference abort
+        # a successful psql command; decide success by the native process exit code.
+        $ErrorActionPreference = "Continue"
         $output = & $Executable -h $PostgresHost -p $PostgresPort -U $User -d $Database @Arguments 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            throw "PostgreSQL command failed: $($output -join [Environment]::NewLine)"
+        $exitCode = $LASTEXITCODE
+
+        if ($exitCode -ne 0) {
+            throw "PostgreSQL command failed (exit $exitCode): $($output -join [Environment]::NewLine)"
         }
         return $output
     } finally {
-        $env:PGPASSWORD = $previous
+        $ErrorActionPreference = $previousErrorActionPreference
+        $env:PGPASSWORD = $previousPassword
     }
 }
 
@@ -467,16 +476,9 @@ $roles$;
     $migration = Join-Path $installRoot "database\postgresql\001_initial_schema.sql"
     if (-not (Test-Path $migration)) { throw "ملف مخطط PostgreSQL غير موجود." }
 
-    $previous = $env:PGPASSWORD
-    try {
-        $env:PGPASSWORD = $appPassword
-        $migrationOutput = & $psqlPath -h $PostgresHost -p $PostgresPort -U "fieldclimate_app" -d "fieldclimate_local" -v "ON_ERROR_STOP=1" -f $migration 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            throw "تعذر تطبيق مخطط PostgreSQL: $($migrationOutput -join [Environment]::NewLine)"
-        }
-    } finally {
-        $env:PGPASSWORD = $previous
-    }
+    Invoke-Psql $psqlPath "fieldclimate_local" "fieldclimate_app" $appPassword @(
+        "-v", "ON_ERROR_STOP=1", "-f", $migration
+    ) | Out-Null
 
     $permissionsScript = Join-Path $installRoot "database\postgresql\002_runtime_permissions.sql"
     if (-not (Test-Path $permissionsScript)) { throw "ملف صلاحيات PostgreSQL غير موجود." }
