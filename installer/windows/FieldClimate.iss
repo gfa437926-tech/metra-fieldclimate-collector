@@ -51,16 +51,43 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
   PowerShellPath: String;
+  ScriptPath: String;
+  ScriptContent: String;
   Parameters: String;
 begin
   Result := '';
   NeedsRestart := False;
   PowerShellPath := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
-  Parameters := '-NoProfile -ExecutionPolicy Bypass -Command "Stop-ScheduledTask -TaskName ''FieldClimate Local API'' -ErrorAction SilentlyContinue; Stop-ScheduledTask -TaskName ''FieldClimate Sync Worker'' -ErrorAction SilentlyContinue; Get-Process -Name ''FieldClimate.Api'',''fieldclimate-sync-worker'' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue"';
+  ScriptPath := ExpandConstant('{tmp}\Prepare-FieldClimate-Upgrade.ps1');
+  ScriptContent :=
+    '$ErrorActionPreference = "Stop"' + #13#10 +
+    '$taskNames = @("FieldClimate Local API", "FieldClimate Sync Worker")' + #13#10 +
+    'foreach ($taskName in $taskNames) {' + #13#10 +
+    '  $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue' + #13#10 +
+    '  if ($task -and $task.State -eq "Running") { Stop-ScheduledTask -TaskName $taskName -ErrorAction Stop }' + #13#10 +
+    '}' + #13#10 +
+    '$processNames = @("FieldClimate.Api", "fieldclimate-sync-worker")' + #13#10 +
+    'Get-Process -Name $processNames -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue' + #13#10 +
+    '$deadline = (Get-Date).AddSeconds(20)' + #13#10 +
+    'do {' + #13#10 +
+    '  $remaining = @(Get-Process -Name $processNames -ErrorAction SilentlyContinue)' + #13#10 +
+    '  if ($remaining.Count -eq 0) { break }' + #13#10 +
+    '  Start-Sleep -Seconds 1' + #13#10 +
+    '} while ((Get-Date) -lt $deadline)' + #13#10 +
+    '$remaining = @(Get-Process -Name $processNames -ErrorAction SilentlyContinue)' + #13#10 +
+    'if ($remaining.Count -gt 0) { throw "FieldClimate processes did not stop before upgrade." }' + #13#10 +
+    'Write-Output "FIELDCLIMATE_UPGRADE_PROCESSES_STOPPED"' + #13#10;
+  if not SaveStringToFile(ScriptPath, ScriptContent, False) then
+  begin
+    Result := 'تعذر تجهيز فحص إيقاف عمليات FieldClimate قبل تحديث الملفات.';
+    Exit;
+  end;
+  Parameters := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '"';
   if not Exec(PowerShellPath, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     Result := 'تعذر إيقاف عمليات FieldClimate قبل تحديث الملفات.'
   else if ResultCode <> 0 then
     Result := 'تعذر إيقاف عمليات FieldClimate بصورة آمنة قبل التحديث.';
+  DeleteFile(ScriptPath);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
