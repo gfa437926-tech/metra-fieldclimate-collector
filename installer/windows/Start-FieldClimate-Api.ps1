@@ -1,20 +1,16 @@
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "FieldClimate-Dpapi.ps1")
 $configPath = Join-Path $env:ProgramData "FieldClimate\api-config.dpapi"
 $installRoot = Split-Path $PSScriptRoot -Parent
 $logRoot = Join-Path $env:ProgramData "FieldClimate\logs"
 New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 
 if (-not (Test-Path $configPath)) { throw "FieldClimate API configuration is missing." }
-$encrypted = (Get-Content -Raw -Path $configPath).Trim()
-$secure = ConvertTo-SecureString $encrypted
-$pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-try {
-    $json = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
-    $config = $json | ConvertFrom-Json
-} finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
-    $secure.Dispose()
-}
+. (Join-Path $PSScriptRoot "FieldClimate-Dpapi.ps1")
+$json = Unprotect-DpapiText -Path $configPath
+if ([string]::IsNullOrWhiteSpace($json)) { throw "FieldClimate API configuration is missing or empty." }
+$config = $json | ConvertFrom-Json
+$json = $null
 
 $env:ASPNETCORE_ENVIRONMENT = "Production"
 $env:ConnectionStrings__FieldClimate = $config.connectionString
