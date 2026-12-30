@@ -241,6 +241,8 @@ jobs:
           $testAcl.AddAccessRule($systemRule)
           Set-Acl -LiteralPath $testRoot -AclObject $testAcl
           $systemVerifier = Join-Path $testRoot "Verify-SystemDpapi.ps1"
+          $systemConfigPath = Join-Path $testRoot "machine-config.dpapi"
+          Copy-Item -LiteralPath $TestPath -Destination $systemConfigPath -Force
           $systemMarker = Join-Path $testRoot "system-identity.txt"
           $systemTaskName = "FieldClimate-DPAPI-CI-" + $PID
           $systemVerifierContent = @(
@@ -261,7 +263,7 @@ jobs:
             $systemPowerShell = $windowsPowerShell
             $systemArguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $systemVerifier +
               '" -Root "' + (Join-Path $PWD "installer\windows") +
-              '" -ProtectedPath "' + $TestPath +
+              '" -ProtectedPath "' + $systemConfigPath +
               '" -MarkerPath "' + $systemMarker + '"'
             $action = New-ScheduledTaskAction -Execute $systemPowerShell -Argument $systemArguments
             $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
@@ -275,6 +277,16 @@ jobs:
             if (-not (Test-Path -LiteralPath $systemMarker)) {
               $taskInfo = Get-ScheduledTaskInfo -TaskName $systemTaskName -ErrorAction SilentlyContinue
               throw "LocalSystem DPAPI scheduled-task test timed out. LastTaskResult=$($taskInfo.LastTaskResult)"
+            }
+            $taskDeadline = (Get-Date).AddSeconds(10)
+            do {
+              $taskState = (Get-ScheduledTask -TaskName $systemTaskName).State
+              if ($taskState -eq "Ready") { break }
+              Start-Sleep -Milliseconds 250
+            } while ((Get-Date) -lt $taskDeadline)
+            $taskInfo = Get-ScheduledTaskInfo -TaskName $systemTaskName
+            if ($taskInfo.LastTaskResult -ne 0) {
+              throw "LocalSystem DPAPI task returned $($taskInfo.LastTaskResult)."
             }
             $runIdentity = (Get-Content -Raw -LiteralPath $systemMarker).Trim()
             if ($runIdentity -ne "NT AUTHORITY\SYSTEM") {
