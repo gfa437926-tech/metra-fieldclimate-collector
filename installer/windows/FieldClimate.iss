@@ -94,16 +94,39 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
   ScriptPath: String;
+  LauncherPath: String;
   PowerShellPath: String;
+  InitializerPath: String;
+  ScriptContent: String;
   Parameters: String;
 begin
   if CurStep = ssPostInstall then
   begin
-    ScriptPath := ExpandConstant('{app}\installer\Initialize-FieldClimate.ps1');
+    ScriptPath := ExpandConstant('{tmp}\Run-FieldClimate-Initializer.vbs');
+    LauncherPath := ExpandConstant('{sys}\wscript.exe');
     PowerShellPath := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
-    Parameters := '-NoProfile -STA -ExecutionPolicy Bypass -File "' + ScriptPath + '"';
-    if not Exec(PowerShellPath, Parameters, '', SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode) then
-      RaiseException('تعذر تشغيل معالج إعداد FieldClimate.');
+    InitializerPath := ExpandConstant('{app}\installer\Initialize-FieldClimate.ps1');
+
+    if not FileExists(LauncherPath) then
+      RaiseException('Windows Script Host is unavailable; cannot show the FieldClimate setup dialogs.');
+
+    ScriptContent :=
+      'Set shell = CreateObject("WScript.Shell")' + #13#10 +
+      'q = Chr(34)' + #13#10 +
+      'command = q & WScript.Arguments(0) & q & " -NoProfile -STA -ExecutionPolicy Bypass -File " & q & WScript.Arguments(1) & q' + #13#10 +
+      'WScript.Quit shell.Run(command, 1, True)' + #13#10;
+
+    if not SaveStringToFile(ScriptPath, ScriptContent, False) then
+      RaiseException('تعذر تجهيز مشغل واجهة تثبيت FieldClimate.');
+
+    Parameters := '"' + ScriptPath + '" "' + PowerShellPath + '" "' + InitializerPath + '"';
+    if not Exec(LauncherPath, Parameters, '', SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode) then
+    begin
+      DeleteFile(ScriptPath);
+      RaiseException('تعذر إظهار معالج إعداد FieldClimate.');
+    end;
+    DeleteFile(ScriptPath);
+
     if ResultCode <> 0 then
       RaiseException('لم يكتمل إعداد FieldClimate. لم يتم تشغيل التطبيق.');
   end;
