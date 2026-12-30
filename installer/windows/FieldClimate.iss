@@ -101,8 +101,8 @@ begin
   begin
     ScriptPath := ExpandConstant('{app}\installer\Initialize-FieldClimate.ps1');
     PowerShellPath := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
-    Parameters := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '"';
-    if not Exec(PowerShellPath, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Parameters := '-NoProfile -STA -ExecutionPolicy Bypass -File "' + ScriptPath + '"';
+    if not Exec(PowerShellPath, Parameters, '', SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode) then
       RaiseException('تعذر تشغيل معالج إعداد FieldClimate.');
     if ResultCode <> 0 then
       RaiseException('لم يكتمل إعداد FieldClimate. لم يتم تشغيل التطبيق.');
