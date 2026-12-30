@@ -1,8 +1,33 @@
 # FieldClimate project register
 
-**Last updated:** 2026-12-23  
+**Last updated:** 2026-12-30  
 **Working branch:** `feat/local-postgresql-dotnet-flutter`  
 **Release status:** In progress — not a production release.
+
+## Live Windows verification — 2026-12-30
+
+The first real installation and provider synchronization were executed on the user's Windows machine. This is an in-progress field verification, not a production release.
+
+- Existing PostgreSQL 17.12 service on port 5432 was detected and reused. The dedicated database is `fieldclimate_local`; no unrelated PostgreSQL database was altered.
+- Windows PowerShell 5.1 script encoding was normalized to UTF-8 with BOM on the installed scripts. DPAPI launch scripts were locally patched to trim the encrypted text before `ConvertTo-SecureString`; the same fix is now committed to the working branch for both API and worker launchers.
+- DPAPI decryption for the worker configuration was confirmed under the installing/elevated Windows identity `thinkstaaition-\administrator`. The non-elevated `LENOVO` account could not access the protected ProgramData configuration and must not be substituted for the DPAPI owner.
+- Live OAuth client-credentials token acquisition succeeded without exposing the token.
+- The Python worker reached the real FieldClimate API; station and data endpoints returned HTTP 200. The first live synchronization logged 33 stations processed and 19,295 reading rows upserted, with overall run status `partial` and 10 station/group errors.
+- At least one rejected station/group response was inspected: provider returned the explicit message `No data for period: 2026-11-30 09:40:26 - 2026-12-30 09:40:26`. This is a valid empty range, not malformed sensor data. The worker parser now treats only the explicit `No data for period:` message as a successful empty result; unknown non-empty responses still hold the cursor to prevent data loss.
+- PostgreSQL worker/parser CI run 75 passed after the no-data handling change. The tests cover both the explicit empty-period message and an unknown provider message that must continue to hold the cursor.
+- The Windows launcher source now trims DPAPI config text for both API and worker. Windows installer workflow run 160 is building this branch revision; its outcome and artifact must be checked before distributing an updated installer.
+- The API has been relaunched directly from its DPAPI configuration and was observed running with listener `127.0.0.1:5187` (process 9412 in the latest user-provided check). The earlier health endpoint confirmed database `fieldclimate_local` as healthy. A fresh health/read check after this relaunch is still required.
+- Two worker-named processes were observed in a parent/child relationship (PID 1908 parent, PID 1628 child). This is consistent with PyInstaller one-file process bootstrapping and is not, by itself, proof of duplicate synchronization. Do not terminate either process until its role is confirmed.
+
+### Live verification still outstanding
+
+1. Confirm API health and station/read/sync-run endpoints after the latest relaunch.
+2. Allow the current worker cycle to finish and verify the persisted station/readings/sync-run totals in PostgreSQL.
+3. Confirm remaining nine parser failures are also explicit no-data responses or identify their distinct provider messages; only one exact message was inspected directly.
+4. Verify subsequent synchronization is clean after deploying the tested worker build, and confirm the saved cursor advances only for the explicit provider no-data response or fully parsed data.
+5. Verify Scheduled Task behavior across sign-out/sign-in and machine restart under the DPAPI-owning Windows identity.
+6. Confirm Windows Installer workflow 160 completes and download only the artifact from that successful run.
+7. Test actual Android installation and USB reverse forwarding. No device-side test has yet been recorded.
 
 ## Scope
 
@@ -96,10 +121,10 @@ An earlier successful Flutter run produced:
 1. The corrected Windows installer pipeline must still complete Flutter Windows/Web builds, .NET publish, PyInstaller worker packaging, PowerShell parser validation, payload assembly, and Inno Setup compilation.
 2. EDB PostgreSQL automatic installation has not been executed on a clean Windows 10/11 machine. CI checks the packaging and PowerShell parser, not the live vendor installer.
 3. EDB PostgreSQL 18.7-4 has an unresolved bundled-libxml2 advisory; the installer requires explicit acknowledgement. Replace the pinned package when a confirmed fixed Windows build is available.
-4. Real FieldClimate OAuth and live station synchronization have not been verified with account credentials and an actual METOS station.
+4. Live FieldClimate OAuth and first synchronization are now verified against the user's actual account: 33 stations and 19,295 readings were processed in a partial run. Remaining 10 errors require classification, then a clean second sync is required.
 5. Physical Android installation, USB port forwarding, and device-side API connectivity still require a connected, authorized phone test.
 6. iOS output is unsigned. API LAN access with authentication and HTTPS has not been implemented; the iOS artifact is a compile result, not yet a working remote client for a Windows-hosted database.
-7. The Windows API/worker use per-user logon scheduled tasks. They run while the installing user is signed in; they are not machine-wide Windows services.
+7. The Windows API/worker use per-user logon scheduled tasks. They run while the installing user is signed in; they are not machine-wide Windows services. Confirm sign-out/sign-in and reboot behavior under the DPAPI-owning installer identity.
 8. Backup/restore is covered by PostgreSQL CI, but the Windows dialogs and scripts still need execution testing on a real Windows installation.
 9. OpenStreetMap tiles require internet. The default public tile service is best-effort, subject to its published usage policy, and must not be used for bulk/offline downloads.
 
