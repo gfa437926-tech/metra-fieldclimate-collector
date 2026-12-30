@@ -6,7 +6,6 @@ $logRoot = Join-Path $env:ProgramData "FieldClimate\logs"
 New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 
 if (-not (Test-Path $configPath)) { throw "FieldClimate API configuration is missing." }
-. (Join-Path $PSScriptRoot "FieldClimate-Dpapi.ps1")
 $json = Unprotect-DpapiText -Path $configPath
 if ([string]::IsNullOrWhiteSpace($json)) { throw "FieldClimate API configuration is missing or empty." }
 $config = $json | ConvertFrom-Json
