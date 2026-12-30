@@ -1,5 +1,6 @@
 import os
 import unittest
+from unittest.mock import AsyncMock, patch
 from datetime import datetime, timezone, timedelta
 
 os.environ.setdefault("FIELDCLIMATE_CLIENT_ID", "unit-test-client")
@@ -7,7 +8,7 @@ os.environ.setdefault("FIELDCLIMATE_CLIENT_SECRET", "unit-test-secret")
 os.environ.setdefault("FIELDCLIMATE_POSTGRES", "postgresql://test:test@127.0.0.1:5432/test")
 
 from app import config
-from app.postgres_sync import (as_list, extract_records, parser_should_hold_cursor, parse_timestamp, parse_timezone_offset, split_time_range, station_payload, sync_window)
+from app.postgres_sync import (as_list, extract_records, parser_should_hold_cursor, parse_timestamp, parse_timezone_offset, split_time_range, station_payload, sync_window, wait_for_database)
 
 
 class PostgresSyncParsingTests(unittest.TestCase):
@@ -190,6 +191,28 @@ class PostgresSyncParsingTests(unittest.TestCase):
 
     def test_extract_records_ignores_invalid_timestamps(self):
         self.assertEqual(extract_records([{"timestamp": "not-a-date"}]), [])
+
+
+class WorkerStartupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_wait_for_database_retries_transient_connection_failure(self):
+        attempts = {"count": 0}
+
+        def fail_once_then_connect():
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise OSError("PostgreSQL service is still starting")
+
+        with patch(
+            "app.postgres_sync.reset_stale_sync_requests",
+            side_effect=fail_once_then_connect,
+        ), patch(
+            "app.postgres_sync.asyncio.sleep",
+            new_callable=AsyncMock,
+        ) as sleep:
+            await wait_for_database(retry_seconds=7)
+
+        self.assertEqual(attempts["count"], 2)
+        sleep.assert_awaited_once_with(7)
 
 
 if __name__ == "__main__":
