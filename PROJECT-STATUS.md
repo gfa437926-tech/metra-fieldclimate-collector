@@ -23,7 +23,7 @@ The first real installation and provider synchronization were executed on the us
 
 - API, Worker, installer, and PostgreSQL bootstrap settings now use machine-scoped DPAPI. The shared helper reads legacy CurrentUser DPAPI files during an elevated upgrade, then writes LocalMachine DPAPI files. ProgramData ACLs are restricted to SYSTEM and Administrators.
 - API and sync worker are registered as `NT AUTHORITY\\SYSTEM` startup tasks, independent of interactive logon. The worker retries transient PostgreSQL startup failures. Backup/restore shortcuts self-elevate. Inno Setup generates a temporary PowerShell script to stop only FieldClimate tasks/processes before file replacement; PostgreSQL is not stopped or modified.
-- Windows installer workflow run 189 includes a Windows PowerShell 5.1 DPAPI machine-scope and legacy-migration test, a scheduled-task test under SYSTEM, installer-script validation, and a full package build. It must pass before the installer is distributed.
+- Windows installer workflow run 189 successfully built Android APK, Windows Desktop, self-contained .NET API, Python worker, and passed PowerShell source parsing. Its DPAPI test reached the machine-scope round-trip, then failed in the test harness because the nested SYSTEM task action had an undefined PowerShell executable path; the task did not run, so no production DPAPI failure was observed. The harness path is fixed in commit `62916b65`; workflow run 190 repeats the full build plus the SYSTEM DPAPI test.
 
 
 ## Live verification still outstanding
