@@ -23,7 +23,11 @@ The first real installation and provider synchronization were executed on the us
 
 - API, Worker, installer, and PostgreSQL bootstrap settings now use machine-scoped DPAPI. The shared helper reads legacy CurrentUser DPAPI files during an elevated upgrade, then writes LocalMachine DPAPI files. ProgramData ACLs are restricted to SYSTEM and Administrators.
 - API and sync worker are registered as `NT AUTHORITY\\SYSTEM` startup tasks, independent of interactive logon. The worker retries transient PostgreSQL startup failures. Backup/restore shortcuts self-elevate. Inno Setup generates a temporary PowerShell script to stop only FieldClimate tasks/processes before file replacement; PostgreSQL is not stopped or modified.
-- Windows installer workflow run 189 successfully built Android APK, Windows Desktop, self-contained .NET API, Python worker, and passed PowerShell source parsing. Its DPAPI test reached the machine-scope round-trip, then failed in the test harness because the nested SYSTEM task action had an undefined PowerShell executable path; the task did not run, so no production DPAPI failure was observed. The harness path is fixed in commit `62916b65`; workflow run 190 repeats the full build plus the SYSTEM DPAPI test.
+- Windows installer workflow run 190 (`52729550090`) completed successfully on source commit `62916b65d5738dcd5a9f9b1feea68a403aaa1edd`. Both jobs passed: Android Flutter dependency resolution, analysis, unit/widget tests, and APK build; then Windows Flutter desktop/web build, self-contained .NET API publish, PyInstaller worker package, PowerShell validation, LocalMachine DPAPI round-trip, CurrentUser legacy migration, actual `SYSTEM` scheduled-task DPAPI decrypt test, packaged PowerShell 5.1 parse, and Inno Setup compilation.
+- The installer workflow's .NET step is `dotnet publish` (build/package), not `dotnet test`; the Python step packages the worker. The separate PostgreSQL worker-test workflow run 77 (`52725975635`) passed after the no-data parser and database-startup retry tests were added.
+- Artifacts from run 190: `fieldclimate-windows-installer` (ID `18232577893`, 105,667,585 bytes) and `fieldclimate-android-apk` (ID `18230898726`, 24,694,557 bytes); both were downloaded from GitHub, their ZIP integrity checks passed, and the contained files were extracted and identified as a Windows PE executable and Android APK.
+- Extracted file SHA-256: Windows `FieldClimate-Setup-0.1.0-x64.exe` = `31b401b13a380b689bc248866555335943ea945b11fcf4dd79530dc86759b232`; Android `FieldClimate-Android.apk` = `b9abe70beebc12a63f128400ffc67afde62d5e341f10a0f8e8d4069f08e81603`.
+- The working branch head `68f1639571330c13f9baa629f531a6d305cd1fe3` is a project-register-only commit on top of the built source commit; no application or installer source change was made after the successful build. The artifacts therefore match the current branch's executable code, but remain CI build artifacts pending on-machine upgrade and device verification.
 
 
 ## Live verification still outstanding
@@ -33,7 +37,7 @@ The first real installation and provider synchronization were executed on the us
 3. Confirm remaining nine parser failures are also explicit no-data responses or identify their distinct provider messages; only one exact message was inspected directly.
 4. Verify subsequent synchronization is clean after deploying the tested worker build, and confirm the saved cursor advances only for the explicit provider no-data response or fully parsed data.
 5. Verify the upgraded SYSTEM scheduled tasks survive Windows restart and start API/Worker before interactive logon.
-6. Confirm Windows Installer workflow 189 (latest machine-DPAPI/SYSTEM-startup revision) completes and download only the artifact from that successful run.
+6. Install the run-190 Windows package as an elevated upgrade after taking a backup; verify legacy DPAPI migration, SYSTEM task start, API health, and continuity of the existing database.
 7. Test actual Android installation and USB reverse forwarding. No device-side test has yet been recorded.
 
 ## Scope
