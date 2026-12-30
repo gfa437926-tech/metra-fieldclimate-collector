@@ -5,7 +5,7 @@ $logRoot = Join-Path $env:ProgramData "FieldClimate\logs"
 New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 
 if (-not (Test-Path $configPath)) { throw "FieldClimate worker configuration is missing." }
-$encrypted = Get-Content -Raw -Path $configPath
+$encrypted = (Get-Content -Raw -Path $configPath).Trim()
 $secure = ConvertTo-SecureString $encrypted
 $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
 try {
