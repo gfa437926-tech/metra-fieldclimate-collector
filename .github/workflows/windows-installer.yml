@@ -2,7 +2,7 @@ name: FieldClimate Windows installer
 
 on:
   push:
-    branches: ["feat/local-postgresql-dotnet-flutter"]
+    branches: ["feat/local-postgresql-dotnet-flutter", "fix/fieldclimate-installer-ui-logging-2026-12-30"]
     paths:
       - "client/**"
       - "backend/**"
@@ -211,6 +211,65 @@ jobs:
               throw "PowerShell syntax validation failed for $($file.Name)"
             }
           }
+
+      - name: Validate visible installer UI and safe progress logging
+        shell: pwsh
+        run: |
+          $iss = Get-Content -LiteralPath installer/windows/FieldClimate.iss -Raw
+          if (-not $iss.Contains("Parameters := '-NoProfile -STA -ExecutionPolicy Bypass -File")) {
+            throw "Interactive initializer must use an STA PowerShell process."
+          }
+          if (-not $iss.Contains("SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode")) {
+            throw "Interactive initializer must be launched visibly."
+          }
+
+          $initializerPath = (Resolve-Path installer/windows/Initialize-FieldClimate.ps1).Path
+          $initializer = Get-Content -LiteralPath $initializerPath -Raw
+          $topMostCount = ([regex]::Matches(
+            $initializer, [regex]::Escape('$form.TopMost = $true')
+          )).Count
+          if ($topMostCount -ne 3) {
+            throw "All three credential/tier dialogs must be promoted above the installer window."
+          }
+
+          $tokens = $null
+          $parseErrors = $null
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+            $initializerPath, [ref]$tokens, [ref]$parseErrors
+          )
+          if ($parseErrors.Count -gt 0) { throw "Initializer failed syntax parsing." }
+          $logFunction = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+              $node.Name -eq "Write-InstallerStage"
+          }, $true)
+          if (-not $logFunction) { throw "Safe installer stage logger is missing." }
+          if ($logFunction.Extent.Text -match 'clientSecret|Password|ConnectionString|postgresDsn|Exception\.Message') {
+            throw "Installer stage logger must not write secret-bearing values."
+          }
+
+          $smokeRoot = Join-Path $env:RUNNER_TEMP ("fieldclimate-installer-log-" + $PID)
+          New-Item -ItemType Directory -Force -Path $smokeRoot | Out-Null
+          $logPath = Join-Path $smokeRoot "installer-setup.log"
+          $smokeScript = Join-Path $smokeRoot "Test-InstallerLogger.ps1"
+          $smokeContent = @(
+            '$script:InstallerLogPath = "' + $logPath + '"',
+            $logFunction.Extent.Text,
+            'Write-InstallerStage "CI_STAGE_TEST"',
+            'Write-InstallerStage "clientSecret=must-not-be-logged"',
+            'if (-not (Test-Path -LiteralPath $script:InstallerLogPath)) { throw "Stage log was not created." }',
+            '$log = Get-Content -Raw -LiteralPath $script:InstallerLogPath',
+            'if ($log -notmatch "CI_STAGE_TEST") { throw "Stage log did not record the test stage." }',
+            'if ($log -match "clientSecret") { throw "Stage log accepted an unsafe free-form value." }'
+          ) -join [Environment]::NewLine
+          [System.IO.File]::WriteAllText($smokeScript, $smokeContent, [System.Text.UTF8Encoding]::new($true))
+          try {
+            & $smokeScript
+          }
+          finally {
+            Remove-Item -LiteralPath $smokeRoot -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          Write-Output "FIELDCLIMATE_VISIBLE_UI_AND_SAFE_LOGGING_CONTRACT_OK"
 
       - name: Test machine-scoped DPAPI and legacy migration
         shell: pwsh
