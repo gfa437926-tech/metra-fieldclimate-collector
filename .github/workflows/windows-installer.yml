@@ -219,11 +219,14 @@ jobs:
           if (-not $iss.Contains("ExpandConstant('{sys}\wscript.exe')")) {
             throw "Interactive initializer must use the Windows GUI script host."
           }
-          if (-not $iss.Contains('WScript.Shell')) {
-            throw "Windows Script Host launcher is missing."
+          if (-not $iss.Contains("Run-FieldClimate-Initializer.js")) {
+            throw "Interactive initializer must use JScript, not the deprecated VBScript engine."
           }
-          if (-not $iss.Contains('shell.Run(command, 1, True)')) {
-            throw "Windows Script Host must launch PowerShell with a normal visible window and wait for completion."
+          if (-not $iss.Contains('WScript.CreateObject("WScript.Shell")')) {
+            throw "JScript Windows Script Host launcher is missing."
+          }
+          if (-not $iss.Contains('shell.Run(command, 1, true)')) {
+            throw "JScript launcher must launch PowerShell with a normal visible window and wait for completion."
           }
           if (-not $iss.Contains('-NoProfile -STA -ExecutionPolicy Bypass -File')) {
             throw "Interactive initializer must use an STA PowerShell process."
@@ -231,31 +234,34 @@ jobs:
           if (-not $iss.Contains("SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode")) {
             throw "GUI launcher must be shown and awaited by Inno Setup."
           }
+          if ($iss.Contains("Run-FieldClimate-Initializer.vbs")) {
+            throw "The setup launcher must not depend on the VBScript engine."
+          }
 
-          # Exercise the same WScript -> PowerShell process handoff with paths containing spaces
+          # Exercise the same JScript WScript -> PowerShell handoff with paths containing spaces
           # and verify that the child exit code is propagated back to the installer host.
           $wscriptPath = Join-Path $env:SystemRoot "System32\wscript.exe"
           $windowsPowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
           if (-not (Test-Path -LiteralPath $wscriptPath) -or -not (Test-Path -LiteralPath $windowsPowerShell)) {
             throw "Windows Script Host or Windows PowerShell 5.1 is unavailable."
           }
-          $launcherSmokeRoot = Join-Path $env:RUNNER_TEMP ("fieldclimate wscript smoke " + $PID)
+          $launcherSmokeRoot = Join-Path $env:RUNNER_TEMP ("fieldclimate JScript smoke " + $PID)
           New-Item -ItemType Directory -Force -Path $launcherSmokeRoot | Out-Null
-          $vbsPath = Join-Path $launcherSmokeRoot "Run PowerShell smoke.vbs"
+          $jsPath = Join-Path $launcherSmokeRoot "Run PowerShell smoke.js"
           $childPath = Join-Path $launcherSmokeRoot "Child PowerShell smoke.ps1"
-          $vbsContent = @'
-          Set shell = CreateObject("WScript.Shell")
-          q = Chr(34)
-          command = q & WScript.Arguments(0) & q & " -NoProfile -STA -ExecutionPolicy Bypass -File " & q & WScript.Arguments(1) & q
-          WScript.Quit shell.Run(command, 1, True)
+          $jsContent = @'
+          var shell = WScript.CreateObject("WScript.Shell");
+          var quote = String.fromCharCode(34);
+          var command = quote + WScript.Arguments(0) + quote + " -NoProfile -STA -ExecutionPolicy Bypass -File " + quote + WScript.Arguments(1) + quote;
+          WScript.Quit(shell.Run(command, 1, true));
           '@
-          [System.IO.File]::WriteAllText($vbsPath, $vbsContent, [System.Text.Encoding]::ASCII)
+          [System.IO.File]::WriteAllText($jsPath, $jsContent, [System.Text.Encoding]::ASCII)
           [System.IO.File]::WriteAllText($childPath, "exit 23", [System.Text.UTF8Encoding]::new($true))
           try {
-            & $wscriptPath $vbsPath $windowsPowerShell $childPath
+            & $wscriptPath $jsPath $windowsPowerShell $childPath
             $launcherExitCode = $LASTEXITCODE
             if ($launcherExitCode -ne 23) {
-              throw "Windows Script Host did not propagate the PowerShell exit code. Actual=$launcherExitCode"
+              throw "JScript Windows Script Host did not propagate the PowerShell exit code. Actual=$launcherExitCode"
             }
           }
           finally {
