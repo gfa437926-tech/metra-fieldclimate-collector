@@ -296,21 +296,23 @@ jobs:
 
           $smokeRoot = Join-Path $env:RUNNER_TEMP ("fieldclimate-installer-log-" + $PID)
           New-Item -ItemType Directory -Force -Path $smokeRoot | Out-Null
-          $logPath = Join-Path $smokeRoot "installer-setup.log"
-          $smokeScript = Join-Path $smokeRoot "Test-InstallerLogger.ps1"
-          $smokeContent = @(
-            '$script:InstallerLogPath = "' + $logPath + '"',
-            $logFunction.Extent.Text,
-            'Write-InstallerStage "CI_STAGE_TEST"',
-            'Write-InstallerStage "clientSecret=must-not-be-logged"',
-            'if (-not (Test-Path -LiteralPath $script:InstallerLogPath)) { throw "Stage log was not created." }',
-            '$log = Get-Content -Raw -LiteralPath $script:InstallerLogPath',
-            'if ($log -notmatch "CI_STAGE_TEST") { throw "Stage log did not record the test stage." }',
-            'if ($log -match "clientSecret") { throw "Stage log accepted an unsafe free-form value." }'
-          ) -join [Environment]::NewLine
-          [System.IO.File]::WriteAllText($smokeScript, $smokeContent, [System.Text.UTF8Encoding]::new($true))
+          $script:InstallerLogPath = Join-Path $smokeRoot "installer-setup.log"
           try {
-            & $smokeScript
+            # Execute the exact parsed logger function in this PowerShell scope instead of
+            # generating another script file, so this test cannot corrupt its own line breaks.
+            Invoke-Expression $logFunction.Extent.Text
+            Write-InstallerStage "CI_STAGE_TEST"
+            Write-InstallerStage "clientSecret=must-not-be-logged"
+            if (-not (Test-Path -LiteralPath $script:InstallerLogPath)) {
+              throw "Stage log was not created."
+            }
+            $log = Get-Content -Raw -LiteralPath $script:InstallerLogPath
+            if ($log -notmatch "CI_STAGE_TEST") {
+              throw "Stage log did not record the test stage."
+            }
+            if ($log -match "clientSecret") {
+              throw "Stage log accepted an unsafe free-form value."
+            }
           }
           finally {
             Remove-Item -LiteralPath $smokeRoot -Recurse -Force -ErrorAction SilentlyContinue
