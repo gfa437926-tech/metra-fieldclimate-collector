@@ -20,6 +20,4 @@ if (-not (Test-Path $exe)) { throw "FieldClimate API executable was not found." 
 $process = Start-Process -FilePath $exe -WorkingDirectory (Join-Path $installRoot "api") -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logRoot "api.stdout.log") -RedirectStandardError (Join-Path $logRoot "api.stderr.log")
 $exitCode = $process.ExitCode
 $process.Dispose()
-if ($exitCode -ne 0) {
-    throw "FieldClimate API exited unexpectedly with code $exitCode."
-}
+throw "FieldClimate API stopped (exit code $exitCode). Task Scheduler will restart it when appropriate."
