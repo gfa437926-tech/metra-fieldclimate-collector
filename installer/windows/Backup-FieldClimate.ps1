@@ -1,18 +1,18 @@
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms
+. (Join-Path $PSScriptRoot "FieldClimate-Dpapi.ps1")
 
 function Get-InstallerCredentials {
     $path = Join-Path $env:ProgramData "FieldClimate\installer-credentials.dpapi"
     if (-not (Test-Path $path)) { throw "بيانات إعداد قاعدة البيانات غير متاحة. شغّل مثبت FieldClimate لإكمال الإعداد." }
-    $encrypted = (Get-Content -Raw -Path $path).Trim()
-    $secure = ConvertTo-SecureString $encrypted
-    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    $json = Unprotect-DpapiText -Path $path
+    if ([string]::IsNullOrWhiteSpace($json)) {
+        throw "ملف بيانات اعتماد قاعدة FieldClimate فارغ أو غير متاح."
+    }
     try {
-        $json = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
         return ($json | ConvertFrom-Json)
     } finally {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
-        $secure.Dispose()
+        $json = $null
     }
 }
 
