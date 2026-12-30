@@ -150,6 +150,16 @@ class PostgresSyncParsingTests(unittest.TestCase):
         self.assertFalse(parser_should_hold_cursor(None, []))
         self.assertFalse(parser_should_hold_cursor({"dates": [1_700_000_000]}, [{"recorded_at": datetime(2026, 12, 23, tzinfo=timezone.utc)}]))
 
+    def test_explicit_no_data_period_response_is_a_successful_empty_result(self):
+        self.assertFalse(parser_should_hold_cursor(
+            {"message": "No data for period: 2026-11-30 09:40:26 - 2026-12-30 09:40:26"},
+            [],
+        ))
+        self.assertTrue(parser_should_hold_cursor(
+            {"message": "Unrecognized provider response"},
+            [],
+        ))
+
 
     def test_default_lookback_never_exceeds_configured_subscription_window(self):
         self.assertGreaterEqual(config.DATA_ACCESS_DAYS, 1)
