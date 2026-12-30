@@ -260,7 +260,7 @@ jobs:
           try {
             $systemPowerShell = $windowsPowerShell
             $systemArguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $systemVerifier +
-              '" -Root "' + (Join-Path $Root "installer\windows") +
+              '" -Root "' + (Join-Path $PWD "installer\windows") +
               '" -ProtectedPath "' + $TestPath +
               '" -MarkerPath "' + $systemMarker + '"'
             $action = New-ScheduledTaskAction -Execute $systemPowerShell -Argument $systemArguments
