@@ -312,12 +312,20 @@ async def resolve_station_timezone(
 def parser_should_hold_cursor(payload: Any, records: list[dict]) -> bool:
     """Return True when a non-empty provider response had no parseable readings.
 
-    Holding the cursor in this case avoids silently skipping data after a provider
-    response shape changes or a parser misses a newly introduced sensor format.
+    Explicit provider "No data for period" responses are successful empty results:
+    there is no reading payload to parse, so the requested period can be checkpointed.
+    Other non-empty, unparseable responses still hold the cursor to prevent data loss
+    when the provider changes its response shape or the parser misses a sensor format.
     """
     if records or payload is None:
         return False
     if isinstance(payload, dict):
+        message = payload.get("message")
+        if (
+            isinstance(message, str)
+            and message.strip().casefold().startswith("no data for period:")
+        ):
+            return False
         dates = payload.get("dates")
         if isinstance(dates, list):
             return len(dates) > 0
