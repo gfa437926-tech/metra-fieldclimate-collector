@@ -54,6 +54,7 @@ var
   Parameters: String;
 begin
   Result := '';
+  NeedsRestart := False;
   PowerShellPath := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
   Parameters := '-NoProfile -ExecutionPolicy Bypass -Command "Stop-ScheduledTask -TaskName ''FieldClimate Local API'' -ErrorAction SilentlyContinue; Stop-ScheduledTask -TaskName ''FieldClimate Sync Worker'' -ErrorAction SilentlyContinue; Get-Process -Name ''FieldClimate.Api'',''fieldclimate-sync-worker'' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue"';
   if not Exec(PowerShellPath, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
