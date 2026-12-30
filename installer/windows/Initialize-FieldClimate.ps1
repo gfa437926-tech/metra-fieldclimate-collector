@@ -520,8 +520,8 @@ $roles$;
     $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
     $apiLauncher = Join-Path $PSScriptRoot "Start-FieldClimate-Api.ps1"
     $workerLauncher = Join-Path $PSScriptRoot "Start-FieldClimate-Worker.ps1"
-    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $identity
-    $principal = New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
+    $trigger = New-ScheduledTaskTrigger -AtStartup
+    $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 
     $apiAction = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $apiLauncher + '"')
@@ -570,7 +570,7 @@ $roles$;
     }
 
     [System.Windows.Forms.MessageBox]::Show(
-        "تم إنشاء قاعدة FieldClimate المحلية وحفظ بيانات الاتصال بصورة مشفرة. سيبدأ خادما التطبيق والمزامنة عند تسجيل الدخول. إذا لم يكن هاتف Android متصلاً ومصرحاً به عبر USB أثناء الإعداد، استخدم اختصار تثبيت Android من قائمة ابدأ لاحقاً.",
+        "تم إنشاء قاعدة FieldClimate المحلية وحفظ بيانات الاتصال بصورة مشفرة. سيبدأ خادما التطبيق والمزامنة تلقائياً عند تشغيل Windows، دون الحاجة إلى تسجيل دخول حساب Administrator. إذا لم يكن هاتف Android متصلاً ومصرحاً به عبر USB أثناء الإعداد، استخدم اختصار تثبيت Android من قائمة ابدأ لاحقاً.",
         "FieldClimate",
         [System.Windows.Forms.MessageBoxButtons]::OK,
         [System.Windows.Forms.MessageBoxIcon]::Information
