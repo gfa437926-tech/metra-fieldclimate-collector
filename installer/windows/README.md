@@ -15,7 +15,7 @@ The Inno Setup definition is `FieldClimate.iss`. The release workflow assembles 
    - `fieldclimate_api`: column-level SELECT privileges only.
    - `fieldclimate_worker`: SELECT/INSERT/UPDATE on operational data tables; no DELETE or schema/migration access.
 8. Apply versioned schema and least-privilege grants. Reapplying the permissions migration revokes stale over-grants before restoring the minimum privileges.
-9. Store API, worker, and installer-only settings in separate DPAPI-protected files.
+9. Store API, worker, and installer-only settings in separate machine-scoped DPAPI-protected files. The protected files inherit a ProgramData ACL restricted to SYSTEM and Administrators; the helper can read legacy CurrentUser DPAPI files during an elevated reinstall and rewrites them in machine scope.
 
 Pinned PostgreSQL installer:
 
@@ -31,7 +31,7 @@ EDB's discussion records a bundled libxml2 2.15.4 without a backport for CVE-202
 - Flutter Web is bundled under the .NET API `wwwroot`. On the same computer, open `http://127.0.0.1:5187/`; web and API share one loopback origin.
 - The API binds to loopback and has no development CORS origins in production.
 - The API runtime reads only the read-only API DPAPI configuration. The worker reads its separate write-capable DSN and OAuth configuration. The installer-only database credentials are not passed to either runtime process.
-- The .NET API and synchronization worker are registered as per-user Windows logon tasks with restart behavior and no three-day execution limit. They run while the installing user is signed in; they stop at logoff and start again at next logon. Machine-wide Windows services are a future deployment improvement.
+- The .NET API and synchronization worker are registered as `SYSTEM` startup tasks with restart behavior and no execution time limit. They start at Windows boot, before a user signs in, and do not depend on the Administrator profile. The worker retries transient PostgreSQL startup connection failures. During an upgrade, Inno Setup stops only the FieldClimate tasks/processes before replacing their files; it does not stop PostgreSQL.
 
 ## Android
 
@@ -48,7 +48,7 @@ The Flutter client includes a selectable station map with visible OpenStreetMap 
 
 ## Backup and restore
 
-- A Start Menu shortcut creates a PostgreSQL custom-format backup using the schema owner account.
+- A Start Menu shortcut creates a PostgreSQL custom-format backup using the schema owner account. The backup and restore tools request elevation automatically to read the ACL-protected installer credentials.
 - The restore shortcut validates a backup, creates a new verification DB, restores into it, reapplies runtime grants, and checks a read through the API role.
 - It never drops or overwrites `fieldclimate_local`.
 - If restore fails partway, the verification DB is deliberately left for inspection, not deleted automatically.
@@ -61,7 +61,7 @@ Uninstall removes scheduled tasks, runtime API/worker DPAPI configurations (incl
 
 - Execute installer/reinstall/uninstall on clean Windows 10/11 x64 machines and with pre-existing PostgreSQL services on non-default ports.
 - Test EDB unattended service/account options on a real Windows machine.
-- Run live OAuth synchronization using a FieldClimate account.
+- Repeat the live OAuth synchronization after deploying the updated worker; initial live sync has been verified (33 stations and 19,295 readings, with a partial result due to provider no-data periods).
 - Test ADB installation/USB forwarding with a physical Android phone.
 - Test backup/restore UI on Windows (the PostgreSQL backup/restore logic itself passes CI).
-- Convert per-user scheduled tasks to machine-wide Windows services if unattended operation after user logoff is required.
+- Complete a Windows 10/11 upgrade test from legacy per-user DPAPI/task files to machine-scoped DPAPI and SYSTEM-at-startup tasks, then verify reboot, worker retry, and API health.
