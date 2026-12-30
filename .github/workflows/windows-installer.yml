@@ -230,6 +230,62 @@ jobs:
             throw "Machine-scoped DPAPI round-trip failed."
           }
 
+          # Verify that the actual LocalSystem identity used by startup tasks can decrypt
+          # a machine-scoped config written by the elevated installer identity.
+          $testRoot = Join-Path $env:RUNNER_TEMP ("fieldclimate-dpapi-system-" + $PID)
+          New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+          $testAcl = Get-Acl -LiteralPath $testRoot
+          $systemRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+            "SYSTEM", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow"
+          )
+          $testAcl.AddAccessRule($systemRule)
+          Set-Acl -LiteralPath $testRoot -AclObject $testAcl
+          $systemVerifier = Join-Path $testRoot "Verify-SystemDpapi.ps1"
+          $systemMarker = Join-Path $testRoot "system-identity.txt"
+          $systemTaskName = "FieldClimate-DPAPI-CI-" + $PID
+          $systemVerifierContent = @'
+          param([string]$Root, [string]$ProtectedPath, [string]$MarkerPath)
+          . (Join-Path $Root "FieldClimate-Dpapi.ps1")
+          $value = Unprotect-DpapiText -Path $ProtectedPath
+          if ($value -cne '{"connection":"roundtrip-test","scope":"LocalMachine"}') {
+            throw "LocalSystem did not decrypt the machine-scoped FieldClimate config."
+          }
+          [System.IO.File]::WriteAllText(
+            $MarkerPath,
+            [Security.Principal.WindowsIdentity]::GetCurrent().Name,
+            [System.Text.Encoding]::UTF8
+          )
+          '@
+          [System.IO.File]::WriteAllText($systemVerifier, $systemVerifierContent, [System.Text.UTF8Encoding]::new($true))
+          try {
+            $systemPowerShell = $windowsPowerShell
+            $systemArguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $systemVerifier +
+              '" -Root "' + (Join-Path $Root "installer\windows") +
+              '" -ProtectedPath "' + $TestPath +
+              '" -MarkerPath "' + $systemMarker + '"'
+            $action = New-ScheduledTaskAction -Execute $systemPowerShell -Argument $systemArguments
+            $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+            $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::FromMinutes(1))
+            Register-ScheduledTask -TaskName $systemTaskName -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+            Start-ScheduledTask -TaskName $systemTaskName
+            $deadline = (Get-Date).AddSeconds(30)
+            while (-not (Test-Path -LiteralPath $systemMarker) -and (Get-Date) -lt $deadline) {
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not (Test-Path -LiteralPath $systemMarker)) {
+              $taskInfo = Get-ScheduledTaskInfo -TaskName $systemTaskName -ErrorAction SilentlyContinue
+              throw "LocalSystem DPAPI scheduled-task test timed out. LastTaskResult=$($taskInfo.LastTaskResult)"
+            }
+            $runIdentity = (Get-Content -Raw -LiteralPath $systemMarker).Trim()
+            if ($runIdentity -ne "NT AUTHORITY\SYSTEM") {
+              throw "DPAPI scheduled-task test ran under unexpected identity: $runIdentity"
+            }
+          }
+          finally {
+            Unregister-ScheduledTask -TaskName $systemTaskName -Confirm:$false -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
           $legacySecure = ConvertTo-SecureString "legacy-current-user-test" -AsPlainText -Force
           try {
             $legacyEncrypted = ConvertFrom-SecureString $legacySecure
