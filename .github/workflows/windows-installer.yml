@@ -216,11 +216,50 @@ jobs:
         shell: pwsh
         run: |
           $iss = Get-Content -LiteralPath installer/windows/FieldClimate.iss -Raw
-          if (-not $iss.Contains("Parameters := '-NoProfile -STA -ExecutionPolicy Bypass -File")) {
+          if (-not $iss.Contains("ExpandConstant('{sys}\wscript.exe')")) {
+            throw "Interactive initializer must use the Windows GUI script host."
+          }
+          if (-not $iss.Contains('WScript.Shell')) {
+            throw "Windows Script Host launcher is missing."
+          }
+          if (-not $iss.Contains('shell.Run(command, 1, True)')) {
+            throw "Windows Script Host must launch PowerShell with a normal visible window and wait for completion."
+          }
+          if (-not $iss.Contains('-NoProfile -STA -ExecutionPolicy Bypass -File')) {
             throw "Interactive initializer must use an STA PowerShell process."
           }
           if (-not $iss.Contains("SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode")) {
-            throw "Interactive initializer must be launched visibly."
+            throw "GUI launcher must be shown and awaited by Inno Setup."
+          }
+
+          # Exercise the same WScript -> PowerShell process handoff with paths containing spaces
+          # and verify that the child exit code is propagated back to the installer host.
+          $wscriptPath = Join-Path $env:SystemRoot "System32\wscript.exe"
+          $windowsPowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+          if (-not (Test-Path -LiteralPath $wscriptPath) -or -not (Test-Path -LiteralPath $windowsPowerShell)) {
+            throw "Windows Script Host or Windows PowerShell 5.1 is unavailable."
+          }
+          $launcherSmokeRoot = Join-Path $env:RUNNER_TEMP ("fieldclimate wscript smoke " + $PID)
+          New-Item -ItemType Directory -Force -Path $launcherSmokeRoot | Out-Null
+          $vbsPath = Join-Path $launcherSmokeRoot "Run PowerShell smoke.vbs"
+          $childPath = Join-Path $launcherSmokeRoot "Child PowerShell smoke.ps1"
+          $vbsContent = @'
+          Set shell = CreateObject("WScript.Shell")
+          q = Chr(34)
+          command = q & WScript.Arguments(0) & q & " -NoProfile -STA -ExecutionPolicy Bypass -File " & q & WScript.Arguments(1) & q
+          WScript.Quit shell.Run(command, 1, True)
+          '@
+          [System.IO.File]::WriteAllText($vbsPath, $vbsContent, [System.Text.Encoding]::ASCII)
+          [System.IO.File]::WriteAllText($childPath, "exit 23", [System.Text.UTF8Encoding]::new($true))
+          try {
+            & $wscriptPath $vbsPath $windowsPowerShell $childPath
+            $launcherExitCode = $LASTEXITCODE
+            if ($launcherExitCode -ne 23) {
+              throw "Windows Script Host did not propagate the PowerShell exit code. Actual=$launcherExitCode"
+            }
+          }
+          finally {
+            Remove-Item -LiteralPath $launcherSmokeRoot -Recurse -Force -ErrorAction SilentlyContinue
           }
 
           $initializerPath = (Resolve-Path installer/windows/Initialize-FieldClimate.ps1).Path
