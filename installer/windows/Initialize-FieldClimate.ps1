@@ -7,6 +7,7 @@ param(
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+. (Join-Path $PSScriptRoot "FieldClimate-Dpapi.ps1")
 
 function Read-TextDialog([string]$title, [string]$label, [string]$initialValue = "") {
     $form = New-Object System.Windows.Forms.Form
@@ -186,29 +187,6 @@ function New-RandomDatabasePassword {
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
     try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
     return [Convert]::ToBase64String($bytes).TrimEnd("=").Replace("+", "-").Replace("/", "_")
-}
-
-function Protect-DpapiText([string]$Path, [string]$PlainText) {
-    $secure = ConvertTo-SecureString $PlainText -AsPlainText -Force
-    try {
-        $encrypted = ConvertFrom-SecureString $secure
-        Set-Content -Path $Path -Value $encrypted -Encoding ASCII
-    } finally {
-        $secure.Dispose()
-    }
-}
-
-function Unprotect-DpapiText([string]$Path) {
-    if (-not (Test-Path $Path)) { return $null }
-    $encrypted = (Get-Content -Raw -Path $Path).Trim()
-    $secure = ConvertTo-SecureString $encrypted
-    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-    try {
-        return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
-    } finally {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
-        $secure.Dispose()
-    }
 }
 
 function Invoke-Psql([string]$Executable, [string]$Database, [string]$User, [string]$Password, [string[]]$Arguments) {
