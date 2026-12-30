@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 # File ACLs under ProgramData remain restricted to SYSTEM and Administrators.
 Add-Type -AssemblyName System.Security
 
-$script:FieldClimateDpapiPrefix = "FIELDCIMATE-DPAPI-MACHINE-V1:"
+$script:FieldClimateDpapiPrefix = "FIELDCLIMATE-DPAPI-MACHINE-V1:"
 $script:FieldClimateDpapiEntropy = [System.Text.Encoding]::UTF8.GetBytes(
     "FieldClimate|LocalConfiguration|v1"
 )
