@@ -2,6 +2,17 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms
 . (Join-Path $PSScriptRoot "FieldClimate-Dpapi.ps1")
 
+$isAdministrator = [Security.Principal.WindowsPrincipal]::new(
+    [Security.Principal.WindowsIdentity]::GetCurrent()
+).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $isAdministrator) {
+    $powershellExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+    $arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"'
+    $elevated = Start-Process -FilePath $powershellExe -ArgumentList $arguments -Verb RunAs -Wait -PassThru
+    if ($null -eq $elevated) { exit 1 }
+    exit $elevated.ExitCode
+}
+
 function Get-InstallerCredentials {
     $path = Join-Path $env:ProgramData "FieldClimate\installer-credentials.dpapi"
     if (-not (Test-Path $path)) { throw "بيانات إعداد قاعدة البيانات غير متاحة. شغّل مثبت FieldClimate لإكمال الإعداد." }
