@@ -47,6 +47,21 @@ Filename: "{app}\desktop\{#AppExeName}"; Description: "تشغيل FieldClimate";
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\Uninstall-FieldClimate.ps1"""; Flags: runhidden waituntilterminated
 
 [Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+  PowerShellPath: String;
+  Parameters: String;
+begin
+  Result := '';
+  PowerShellPath := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  Parameters := '-NoProfile -ExecutionPolicy Bypass -Command "Stop-ScheduledTask -TaskName ''FieldClimate Local API'' -ErrorAction SilentlyContinue; Stop-ScheduledTask -TaskName ''FieldClimate Sync Worker'' -ErrorAction SilentlyContinue; Get-Process -Name ''FieldClimate.Api'',''fieldclimate-sync-worker'' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue"';
+  if not Exec(PowerShellPath, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := 'تعذر إيقاف عمليات FieldClimate قبل تحديث الملفات.'
+  else if ResultCode <> 0 then
+    Result := 'تعذر إيقاف عمليات FieldClimate بصورة آمنة قبل التحديث.';
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
