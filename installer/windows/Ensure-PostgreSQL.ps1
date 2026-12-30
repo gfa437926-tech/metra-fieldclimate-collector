@@ -5,6 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
+. (Join-Path $PSScriptRoot "FieldClimate-Dpapi.ps1")
 
 $PostgresInstallerVersion = "18.7-4"
 $PostgresInstallerUrl = "https://get.enterprisedb.com/postgresql/postgresql-18.7-4-windows-x64.exe"
@@ -29,13 +30,7 @@ function Protect-BootstrapPassword([string]$Password) {
     $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule([System.Security.Principal.SecurityIdentifier]::new("S-1-5-32-544"), "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")))
     Set-Acl -Path $dataRoot -AclObject $acl
 
-    $secure = ConvertTo-SecureString $Password -AsPlainText -Force
-    try {
-        $protected = ConvertFrom-SecureString $secure
-        Set-Content -Path (Join-Path $dataRoot "postgres-admin.bootstrap.dpapi") -Value $protected -Encoding ASCII
-    } finally {
-        $secure.Dispose()
-    }
+    Protect-DpapiText -Path (Join-Path $dataRoot "postgres-admin.bootstrap.dpapi") -PlainText $Password
 }
 
 function Test-TcpPortAvailable([int]$Port) {
