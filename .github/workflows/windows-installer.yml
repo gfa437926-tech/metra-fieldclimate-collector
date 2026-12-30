@@ -212,6 +212,51 @@ jobs:
             }
           }
 
+      - name: Test machine-scoped DPAPI and legacy migration
+        shell: pwsh
+        run: |
+          $windowsPowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+          $testScript = @'
+          param([string]$Root, [string]$TestPath)
+          . (Join-Path $Root "installer\windows\FieldClimate-Dpapi.ps1")
+          $expected = '{"connection":"roundtrip-test","scope":"LocalMachine"}'
+          Protect-DpapiText -Path $TestPath -PlainText $expected
+          $stored = (Get-Content -Raw -LiteralPath $TestPath).Trim()
+          if (-not $stored.StartsWith("FIELDCLIMATE-DPAPI-MACHINE-V1:")) {
+            throw "New FieldClimate secrets are not stored with machine-scoped DPAPI."
+          }
+          $actual = Unprotect-DpapiText -Path $TestPath
+          if ($actual -cne $expected) {
+            throw "Machine-scoped DPAPI round-trip failed."
+          }
+
+          $legacySecure = ConvertTo-SecureString "legacy-current-user-test" -AsPlainText -Force
+          try {
+            $legacyEncrypted = ConvertFrom-SecureString $legacySecure
+          }
+          finally {
+            $legacySecure.Dispose()
+          }
+          [System.IO.File]::WriteAllText($TestPath, $legacyEncrypted, [System.Text.Encoding]::ASCII)
+          $legacyActual = Unprotect-DpapiText -Path $TestPath
+          if ($legacyActual -cne "legacy-current-user-test") {
+            throw "Legacy CurrentUser DPAPI migration read failed."
+          }
+          Remove-Item -LiteralPath $TestPath -Force -ErrorAction SilentlyContinue
+          Write-Output "FIELDCLIMATE_DPAPI_MACHINE_AND_LEGACY_MIGRATION_OK"
+          '@
+          $validatorPath = Join-Path $env:RUNNER_TEMP "Test-FieldClimate-Dpapi.ps1"
+          $testPath = Join-Path $env:RUNNER_TEMP "fieldclimate-dpapi-roundtrip.tmp"
+          [System.IO.File]::WriteAllText($validatorPath, $testScript, [System.Text.UTF8Encoding]::new($true))
+          try {
+            & $windowsPowerShell -NoProfile -ExecutionPolicy Bypass -File $validatorPath $PWD $testPath
+            if ($LASTEXITCODE -ne 0) { throw "Machine-scoped DPAPI or legacy migration test failed." }
+          }
+          finally {
+            Remove-Item -LiteralPath $validatorPath -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $testPath -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Assemble installer payload
         shell: pwsh
         run: |
