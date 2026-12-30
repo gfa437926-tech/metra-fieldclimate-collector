@@ -218,6 +218,10 @@ jobs:
           $windowsPowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
           $testScript = @'
           param([string]$Root, [string]$TestPath)
+          $windowsPowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+          if (-not (Test-Path -LiteralPath $windowsPowerShell)) {
+            throw "Windows PowerShell 5.1 executable was not found for the SYSTEM DPAPI test."
+          }
           . (Join-Path $Root "installer\windows\FieldClimate-Dpapi.ps1")
           $expected = '{"connection":"roundtrip-test","scope":"LocalMachine"}'
           Protect-DpapiText -Path $TestPath -PlainText $expected
