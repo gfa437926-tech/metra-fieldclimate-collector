@@ -127,7 +127,7 @@ An earlier successful Flutter run produced:
 4. Live FieldClimate OAuth and first synchronization are now verified against the user's actual account: 33 stations and 19,295 readings were processed in a partial run. One error response was confirmed as an explicit no-data period; the parser fix is tested. Remaining station/group outcomes and a clean second sync after deploying the new worker must be verified.
 5. Physical Android installation, USB port forwarding, and device-side API connectivity still require a connected, authorized phone test.
 6. iOS output is unsigned. API LAN access with authentication and HTTPS has not been implemented; the iOS artifact is a compile result, not yet a working remote client for a Windows-hosted database.
-7. The current installed copy still has its previous per-user DPAPI/task configuration. The new installer will migrate it to machine-scoped DPAPI and SYSTEM-at-startup tasks; this upgrade and a full reboot test on the user's Windows machine remain outstanding.
+7. The current installed copy still has its previous per-user DPAPI/task configuration. The new installer will migrate it to machine-scoped DPAPI and SYSTEM-at-startup tasks; its safe upgrade, reboot test, and Task Scheduler restart behavior on the user's Windows machine remain outstanding.
 8. Backup/restore is covered by PostgreSQL CI, but the Windows dialogs and scripts still need execution testing on a real Windows installation.
 9. OpenStreetMap tiles require internet. The default public tile service is best-effort, subject to its published usage policy, and must not be used for bulk/offline downloads.
 
